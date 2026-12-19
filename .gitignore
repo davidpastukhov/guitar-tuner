@@ -1,0 +1,15 @@
+# Системні файли
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Редактори
+.vscode/
+.idea/
+
+# Тимчасове
+*.log
+*.tmp
+
+# Локальні налаштування Claude Code
+.claude/settings.local.json
