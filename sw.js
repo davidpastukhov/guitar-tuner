@@ -3,7 +3,7 @@
 // тому файли різних версій не змішуються.
 
 // Хеш умісту файлів. Після будь-яких змін онови: правильне значення показує tests/pwa.html.
-const VERSION = '189c5827d026';
+const VERSION = 'f0289c9e781f';
 
 const FILES = [
   './index.html',
@@ -15,10 +15,11 @@ const FILES = [
   './js/config.js',
   './js/main.js',
   './js/metronome/background-audio.js',
-  './js/metronome/custom-presets.js',
   './js/metronome/meters.js',
   './js/metronome/metronome-ui.js',
   './js/metronome/metronome.js',
+  './js/metronome/preset-editor.js',
+  './js/metronome/preset-storage.js',
   './js/metronome/presets-ui.js',
   './js/metronome/presets.js',
   './js/metronome/scheduler.js',
@@ -31,11 +32,13 @@ const FILES = [
   './js/metronome/wake-lock.js',
   './js/settings-ui.js',
   './js/settings.js',
+  './js/tuner/attack.js',
   './js/tuner/audio-input.js',
   './js/tuner/color.js',
   './js/tuner/hold.js',
   './js/tuner/notes.js',
   './js/tuner/pitch.js',
+  './js/tuner/smoothing.js',
   './js/tuner/tuner-ui.js',
   './js/tuner/tuner.js',
   './js/tuner/tunings.js',
@@ -44,7 +47,6 @@ const FILES = [
   './js/tuner/visualizations/index.js',
   './js/tuner/visualizations/minimal.js',
   './js/tuner/visualizations/needle.js',
-  './js/tuner/visualizations/smoothing.js',
   './js/tuner/visualizations/wave.js',
 ];
 

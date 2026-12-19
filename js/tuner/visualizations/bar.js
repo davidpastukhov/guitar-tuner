@@ -3,30 +3,26 @@
 import { BAR, COLORS, TUNING, VISUAL } from '../../config.js';
 import { formatCents } from '../notes.js';
 import { centsToPosition, createCanvasView } from './canvas-view.js';
-import { createCentsSmoother } from './smoothing.js';
 
 export const showsCents = false;
 
 let view = null;
-let smoother = null;
-let value = null; // { cents, color } або null, якщо тиша
+let value = null; // { cents } або null, якщо тиша
 
 export function init(canvas) {
-  smoother = createCentsSmoother(VISUAL);
   value = null;
   view = createCanvasView(canvas, draw);
   draw();
 }
 
-export function update({ note, cents, color }) {
-  const smoothed = smoother.push(note, cents, performance.now());
-  value = smoothed && { cents: smoothed.cents, color };
+export function update({ cents }) {
+  value = cents === null ? null : { cents };
   draw();
 }
 
 export function destroy() {
   view?.destroy();
-  view = smoother = value = null;
+  view = value = null;
 }
 
 function toX(cents) {
@@ -51,12 +47,15 @@ function draw() {
   }
 
   if (!value) return;
-  context.fillStyle = value.color;
+  context.fillStyle = COLORS.slider;
+  context.strokeStyle = COLORS.sliderOutline;
+  context.lineWidth = BAR.sliderOutline * 2; // внутрішню половину перекриє заливка
   context.beginPath();
   context.roundRect(
     toX(value.cents) - BAR.sliderWidth / 2, middle - BAR.sliderHeight / 2,
     BAR.sliderWidth, BAR.sliderHeight, BAR.sliderWidth / 2,
   );
+  context.stroke();
   context.fill();
 }
 

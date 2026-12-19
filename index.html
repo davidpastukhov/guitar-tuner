@@ -16,6 +16,13 @@
       <circle cx="12" cy="12" r="7" stroke-width="2"/>
       <circle cx="12" cy="12" r="9.5" stroke-width="3" stroke-dasharray="3.73 3.73"/>
     </symbol>
+    <symbol id="pencil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+      <path d="M4 20l1-5L16 4l4 4L9 19z M13.5 6.5l4 4"/>
+    </symbol>
+    <symbol id="info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <circle cx="12" cy="12" r="10"/>
+      <path d="M12 11v6 M12 7v.01"/>
+    </symbol>
   </svg>
 
   <main>
@@ -32,15 +39,23 @@
 
       <section id="reading" class="reading">
         <p class="note"><span id="note-name">—</span><sub id="note-octave"></sub></p>
-        <dl class="values">
-          <div hidden><dt>центи</dt><dd id="cents">—</dd></div>
-          <div class="frequency"><dt>Гц</dt><dd id="frequency">—</dd></div>
-        </dl>
+        <div class="values-row">
+          <dl class="values">
+            <div hidden>
+              <dt>центи <button class="info-button" type="button" data-cents-info aria-label="Що таке цент?"><svg width="20" height="20" aria-hidden="true"><use href="#info"/></svg></button></dt>
+              <dd id="cents">—</dd>
+            </div>
+            <div class="frequency"><dt>Гц</dt><dd id="frequency">—</dd></div>
+          </dl>
+          <button id="cents-hint" class="info-button cents-hint" type="button" data-cents-info aria-label="Що таке цент?">центи <svg width="20" height="20" aria-hidden="true"><use href="#info"/></svg></button>
+        </div>
         <p id="status" class="status" role="status"></p>
         <button id="mic-button" class="mic-button" type="button" hidden>Увімкнути мікрофон</button>
       </section>
 
-      <canvas id="visualization" class="visualization" aria-hidden="true"></canvas>
+      <div class="visualization">
+        <canvas id="visualization" aria-hidden="true"></canvas>
+      </div>
 
       <div id="strings" class="strings" role="group" aria-label="Струни"></div>
     </section>
@@ -121,6 +136,42 @@
       <legend>Гучність</legend>
       <input id="volume" class="slider" type="range" aria-label="Гучність">
     </fieldset>
+  </dialog>
+
+  <dialog id="cents-info" class="sheet" aria-labelledby="cents-info-title">
+    <h2 id="cents-info-title">Що таке цент?</h2>
+    <p>Цент — це дуже маленький крок висоти звуку: <strong>сота частина півтону</strong>. Від одного ладу гітари до сусіднього — рівно 100 центів.</p>
+    <p>Тюнер показує, на скільки центів струна відійшла від потрібної ноти:</p>
+    <ul>
+      <li><strong>−12</strong> — звучить занизько, підтягни струну;</li>
+      <li><strong>0</strong> — точно в ноту;</li>
+      <li><strong>+12</strong> — звучить зависоко, послаб струну.</li>
+    </ul>
+    <p>Різницю до 5 центів на слух майже не помітно, тому в цих межах струна вважається настроєною.</p>
+    <button class="sheet-main" type="button" data-close>Зрозуміло</button>
+  </dialog>
+
+  <dialog id="preset-editor" class="sheet" aria-labelledby="preset-editor-title">
+    <h2 id="preset-editor-title">Змінити пісню</h2>
+    <form id="preset-editor-form">
+      <label class="field">Назва
+        <input id="preset-edit-title" type="text" maxlength="60" autocomplete="off" required>
+      </label>
+      <label class="field" for="preset-edit-bpm">Темп, BPM</label>
+      <div class="tap-row">
+        <button id="preset-edit-half" class="tap-button" type="button" aria-label="Удвічі повільніше">÷2</button>
+        <input id="preset-edit-bpm" type="number" inputmode="numeric" step="1" required>
+        <button id="preset-edit-double" class="tap-button" type="button" aria-label="Удвічі швидше">×2</button>
+      </div>
+      <label class="field">Розмір такту
+        <select id="preset-edit-meter"></select>
+      </label>
+      <button class="sheet-main" type="submit">Зберегти</button>
+      <div class="sheet-row">
+        <button id="preset-edit-extra" type="button"></button>
+        <button id="preset-edit-cancel" type="button">Скасувати</button>
+      </div>
+    </form>
   </dialog>
 
   <script type="module" src="./js/main.js"></script>

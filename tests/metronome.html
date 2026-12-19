@@ -18,7 +18,9 @@
   <script type="module">
     import { METRONOME } from '../js/config.js';
     import { createScheduler } from '../js/metronome/scheduler.js';
-    import { CUSTOM_PRESETS_KEY, loadCustomPresets, saveCustomPresets } from '../js/metronome/custom-presets.js';
+    import {
+      CUSTOM_PRESETS_KEY, loadCustomPresets, loadPresetEdits, PRESET_EDITS_KEY, saveCustomPresets, savePresetEdits,
+    } from '../js/metronome/preset-storage.js';
     import { METERS } from '../js/metronome/meters.js';
     import { PRESETS } from '../js/metronome/presets.js';
     import { SOUNDS } from '../js/metronome/sounds/index.js';
@@ -147,6 +149,8 @@
       PRESETS.length === 5 && PRESETS.every(({ title, artist, bpm, meterId }) => title && artist
         && bpm >= min && bpm <= max && METERS.some(({ id }) => id === meterId)), `${PRESETS.length} пісень`);
 
+    report('Вбудовані пресети: унікальні id', new Set(PRESETS.map(({ id }) => id)).size === PRESETS.length, '');
+    const savedEdits = localStorage.getItem(PRESET_EDITS_KEY);
     const savedPresets = localStorage.getItem(CUSTOM_PRESETS_KEY);
     try {
       const mine = { title: 'Моя <b>пісня</b>', bpm: 90, meterId: '3/4' };
@@ -162,9 +166,16 @@
       }
       saveCustomPresets([mine]);
       report('Власні пресети: збереження', JSON.stringify(loadCustomPresets()) === JSON.stringify([mine]), mine.title);
+
+      const edit = { title: 'Karma Police', bpm: 150, meterId: '4/4' };
+      savePresetEdits({ 'karma-police': edit, unknown: edit, 'beta-karotyn': { ...edit, bpm: 999 } });
+      const edits = JSON.stringify(loadPresetEdits());
+      report('Правки вбудованих: збереження, хибні пропущено', edits === JSON.stringify({ 'karma-police': edit }), edits);
     } finally {
       if (savedPresets === null) localStorage.removeItem(CUSTOM_PRESETS_KEY);
       else localStorage.setItem(CUSTOM_PRESETS_KEY, savedPresets);
+      if (savedEdits === null) localStorage.removeItem(PRESET_EDITS_KEY);
+      else localStorage.setItem(PRESET_EDITS_KEY, savedEdits);
     }
 
     // Справжній звук: рендеримо й шукаємо початки ударів. clickLength — час, за який удар стихає, с.

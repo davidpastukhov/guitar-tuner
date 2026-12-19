@@ -43,6 +43,16 @@ export function createTunerUi({ onMicRequest, onModeChange, onStringSelect, onSe
   let needsButton = false;
   let color = ''; // колір відхилення; порожній — звичайний колір тексту
 
+  const centsHint = document.getElementById('cents-hint');
+  const centsInfo = document.getElementById('cents-info');
+
+  for (const button of document.querySelectorAll('[data-cents-info]')) {
+    button.addEventListener('click', () => centsInfo.showModal());
+  }
+  centsInfo.addEventListener('click', (event) => {
+    // Дотик до кнопки або повз вікно: тоді ціллю є саме тло dialog.
+    if (event.target === centsInfo || event.target.closest('[data-close]')) centsInfo.close();
+  });
   micButton.addEventListener('click', onMicRequest);
   document.getElementById('settings-button').addEventListener('click', onSettingsOpen);
   for (const button of modeButtons) {
@@ -120,6 +130,8 @@ export function createTunerUi({ onMicRequest, onModeChange, onStringSelect, onSe
     /** Ховає велике число центів, якщо його вже показує візуалізація. */
     setCentsVisible(visible) {
       cents.parentElement.hidden = !visible;
+      // Пояснення про центи має бути доступне і без великого числа.
+      centsHint.hidden = visible;
     },
 
     /** pitch — { index, cents, frequency, color, isFar, isReady }. */

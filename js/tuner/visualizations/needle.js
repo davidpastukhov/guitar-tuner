@@ -3,32 +3,28 @@
 import { COLORS, NEEDLE, TUNING, VISUAL } from '../../config.js';
 import { formatCents } from '../notes.js';
 import { centsToPosition, createCanvasView } from './canvas-view.js';
-import { createCentsSmoother } from './smoothing.js';
 
 export const showsCents = false;
 
 const MAX_ANGLE = (NEEDLE.maxAngleDegrees * Math.PI) / 180;
 
 let view = null;
-let smoother = null;
 let value = null; // { cents, color } або null, якщо тиша
 
 export function init(canvas) {
-  smoother = createCentsSmoother(VISUAL);
   value = null;
   view = createCanvasView(canvas, draw);
   draw();
 }
 
-export function update({ note, cents, color }) {
-  const smoothed = smoother.push(note, cents, performance.now());
-  value = smoothed && { cents: smoothed.cents, color };
+export function update({ cents, color }) {
+  value = cents === null ? null : { cents, color };
   draw();
 }
 
 export function destroy() {
   view?.destroy();
-  view = smoother = value = null;
+  view = value = null;
 }
 
 // 0 центів — угору, від'ємні — ліворуч.

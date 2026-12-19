@@ -24,15 +24,16 @@
   </table>
 
   <script type="module">
-    import { A4, COLORS, METRONOME, PITCH, VISUAL } from '../js/config.js';
+    import { A4, ATTACK, COLORS, METRONOME, PITCH, SMOOTHING, TUNING } from '../js/config.js';
     import { loadSettings, saveSettings, STORAGE_KEY } from '../js/settings.js';
+    import { createAttackDetector } from '../js/tuner/attack.js';
     import { centsToColor } from '../js/tuner/color.js';
-    import { createHoldDetector } from '../js/tuner/hold.js';
+    import { createHoldDetector, createReadySignal } from '../js/tuner/hold.js';
     import { centsBetween, formatCents, nearestIndex, noteFrequency, parseNote } from '../js/tuner/notes.js';
     import { createMedianFilter, detectPitch } from '../js/tuner/pitch.js';
     import { TUNINGS } from '../js/tuner/tunings.js';
     import { VISUALIZATIONS } from '../js/tuner/visualizations/index.js';
-    import { createCentsSmoother } from '../js/tuner/visualizations/smoothing.js';
+    import { createCentsSmoother } from '../js/tuner/smoothing.js';
     import { report, showSummary } from './report.js';
 
     const SIZE = 4096;
@@ -146,25 +147,46 @@
       ['утримання 1 с', [[2, 0], [-5, 500], [3, 999], [3, 1000], [3, 1100]], '00010'],
       ['вихід із зони скидає відлік', [[2, 0], [6, 900], [2, 1000], [2, 1999], [2, 2000]], '00001'],
       ['повторне утримання', [[0, 0], [0, 1000], [9, 1100], [0, 1200], [0, 2200]], '01001'],
+      ['«Готово» тримається до 8 центів', [[0, 0], [0, 1000], [7, 1100], [0, 2300]], '0100'],
     ]) {
-      const hold = createHoldDetector({ maxCents: 5, holdMs: 1000 });
+      const hold = createHoldDetector({ maxCents: 5, exitCents: 8, holdMs: 1000 });
       const events = values.map(([cents, now]) => Number(hold.push(cents, now).justHeld)).join('');
       report(`«Готово»: ${name}`, events === expected, events);
     }
 
     // Згладжування й візуалізації
-    const smoother = createCentsSmoother(VISUAL);
-    const first = smoother.push('A2', -40, 0);
-    report('Згладжування: перше значення без змін', first.cents === -40 && !first.isContinuous, String(first.cents));
-    const second = smoother.push('A2', 0, VISUAL.smoothingMs);
-    expectNear('Згладжування: крок за smoothingMs', second.cents, -40 / Math.E, 1e-9);
-    const other = smoother.push('D3', 20, 100);
-    report('Згладжування: інша нота — спочатку', other.cents === 20 && !other.isContinuous, String(other.cents));
-    const late = smoother.push('D3', 0, 100 + VISUAL.maxGapMs);
-    report('Згладжування: довга пауза — спочатку', late.cents === 0 && !late.isContinuous, String(late.cents));
-    const silence = smoother.push(null, null, 700);
-    const resumed = smoother.push('D3', 9, 710);
-    report('Згладжування: тиша — спочатку', silence === null && !resumed.isContinuous, String(resumed.cents));
+    const smoother = createCentsSmoother(SMOOTHING);
+    report('Згладжування: перше значення без змін', smoother.push('A2', -40, 0) === -40, '-40');
+    let reaction = 0;
+    while (smoother.push('A2', 0, reaction) < -5) reaction += 16;
+    report('Згладжування: зміна на 40 центів видна швидше ніж за 0,3 с', reaction < 300, `${reaction} мс`);
+    report('Згладжування: стрибок відразу', smoother.push('A2', 200, reaction + 16) === 200, '200');
+    report('Згладжування: інша нота — спочатку', smoother.push('D3', 3, reaction + 32) === 3, '3');
+    let shake = 0;
+    for (let i = 1; i <= 120; i++) {
+      const value = smoother.push('D3', i % 2 ? 11 : -5, reaction + 32 + i * 16);
+      if (i > 60) shake = Math.max(shake, Math.abs(value - 3));
+    }
+    report('Згладжування: тремтіння ±8 центів гаситься', shake < 1.5, `±${shake.toFixed(2)}`);
+
+    // Удар по струні й вібрація
+    const attack = createAttackDetector(ATTACK);
+    const settling = [];
+    for (let time = 0; time <= 600; time += 20) {
+      const level = time < 200 ? 0.02 : 0.1 * Math.exp((200 - time) / 1000);
+      if (attack.push(level, time)) settling.push(time);
+    }
+    report('Удар: перші миті пропускаємо', settling[0] === 200 && settling.length * 20 === ATTACK.settleMs,
+      `${settling[0]}–${settling.at(-1)} мс`);
+
+    const signal = createReadySignal(TUNING);
+    const signals = [
+      signal.push(1, 0, true, 0), // перше «Готово»
+      signal.push(1, 20, false, 100), signal.push(1, 20, false, 600), signal.push(1, 0, true, 1700), // короткий вихід
+      signal.push(2, 0, true, 2000), // інша струна
+      signal.push(1, 30, false, 3000), signal.push(1, 30, false, 4100), signal.push(1, 0, true, 5200), // справді розладнана
+    ].map(Number).join('');
+    report('Вібрація: один раз, повторно лише після розладу', signals === '10001001', signals);
 
     const ids = VISUALIZATIONS.map(({ id }) => id);
     report('Візуалізації: унікальні id', new Set(ids).size === ids.length, ids.join(', '));

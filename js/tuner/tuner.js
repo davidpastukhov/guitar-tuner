@@ -1,12 +1,14 @@
 // Тюнер: поєднує мікрофон, визначення ноти, візуалізацію та екран.
 
-import { COLORS, PITCH, SMOOTHING, TUNING } from '../config.js';
+import { ATTACK, COLORS, PITCH, SMOOTHING, TUNING } from '../config.js';
 import { saveSettings } from '../settings.js';
+import { createAttackDetector } from './attack.js';
 import { createAudioInput } from './audio-input.js';
 import { centsToColor } from './color.js';
-import { createHoldDetector } from './hold.js';
+import { createHoldDetector, createReadySignal } from './hold.js';
 import { centsBetween, nearestIndex, noteFrequency } from './notes.js';
-import { createMedianFilter, detectPitch } from './pitch.js';
+import { createMedianFilter, detectPitch, rms } from './pitch.js';
+import { createCentsSmoother } from './smoothing.js';
 import { createTunerUi } from './tuner-ui.js';
 import { TUNINGS } from './tunings.js';
 import { VISUALIZATIONS } from './visualizations/index.js';
@@ -16,7 +18,14 @@ const SILENCE = { note: null, cents: null, color: null };
 export function createTuner(settings) {
   const input = createAudioInput();
   const median = createMedianFilter(SMOOTHING.medianSize);
-  const hold = createHoldDetector({ maxCents: TUNING.inTuneCents, holdMs: TUNING.readyHoldMs });
+  const smoother = createCentsSmoother(SMOOTHING);
+  const attack = createAttackDetector(ATTACK);
+  const hold = createHoldDetector({
+    maxCents: TUNING.inTuneCents,
+    exitCents: TUNING.readyExitCents,
+    holdMs: TUNING.readyHoldMs,
+  });
+  const readySignal = createReadySignal(TUNING);
   const canvas = document.getElementById('visualization');
   const ui = createTunerUi({
     onMicRequest: startListening,
@@ -45,6 +54,7 @@ export function createTuner(settings) {
     notes = tuning.notes;
     targets = tuning.notes.map((note) => noteFrequency(note, settings.a4));
     ui.setStrings(tuning.notes);
+    readySignal.reset();
     forgetPitch();
     clearVisualization();
   }
@@ -78,7 +88,9 @@ export function createTuner(settings) {
   // Ціль змінилася: попередній результат її вже не стосується.
   function forgetPitch() {
     median.reset();
+    smoother.reset();
     hold.reset();
+    readySignal.pause();
     reading = SILENCE;
     lastPitchTime = -Infinity;
   }
@@ -147,10 +159,13 @@ export function createTuner(settings) {
     }
 
     const { samples, sampleRate } = input.read();
+    const recent = samples.subarray(-Math.round(ATTACK.levelSeconds * sampleRate));
+    const isSettling = attack.push(rms(recent), now);
     const pitch = detectPitch(samples, sampleRate, PITCH);
     if (pitch) {
       lastPitchTime = now;
-      showPitch(median.push(pitch.frequency), now);
+      // Одразу після удару лишаємо попередній показ.
+      if (!isSettling) showPitch(median.push(pitch.frequency), now);
     } else if (now - lastPitchTime > SMOOTHING.holdMs) {
       forgetPitch();
       ui.showSilence();
@@ -159,21 +174,23 @@ export function createTuner(settings) {
     visualization?.update(reading);
   }
 
-  function showPitch(frequency, now) {
+  function showPitch(measured, now) {
     const isManual = settings.mode === 'manual';
     if (!isManual) {
-      const nearest = nearestIndex(frequency, targets);
+      const nearest = nearestIndex(measured, targets);
       if (nearest !== stringIndex) hold.reset();
       stringIndex = nearest;
     }
-    const cents = centsBetween(frequency, targets[stringIndex]);
+    const target = targets[stringIndex];
+    const cents = smoother.push(notes[stringIndex], centsBetween(measured, target), now);
+    const frequency = target * 2 ** (cents / 1200); // щоб Гц і центи збігалися
     const isFar = isManual && Math.abs(cents) > TUNING.wrongStringCents;
     const color = centsToColor(cents, COLORS.deviation);
     const { isHeld, justHeld } = hold.push(cents, now);
-    if (justHeld) {
-      ui.markReady(stringIndex);
-      // Chrome дозволяє вібрацію лише після першого дотику до сторінки.
-      if (settings.vibration) navigator.vibrate?.(TUNING.readyVibrationMs);
+    if (justHeld) ui.markReady(stringIndex);
+    // Chrome дозволяє вібрацію лише після першого дотику до сторінки.
+    if (readySignal.push(stringIndex, cents, justHeld, now) && settings.vibration) {
+      navigator.vibrate?.(TUNING.readyVibrationMs);
     }
     reading = { note: notes[stringIndex], cents, color };
     ui.showPitch({ index: stringIndex, cents, frequency, color, isFar, isReady: isHeld });

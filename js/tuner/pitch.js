@@ -62,7 +62,8 @@ export function createMedianFilter(size) {
   };
 }
 
-function rms(samples) {
+/** Гучність без постійного зсуву. */
+export function rms(samples) {
   let mean = 0;
   for (const sample of samples) mean += sample;
   mean /= samples.length;
