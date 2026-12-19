@@ -9,35 +9,59 @@
   <link rel="stylesheet" href="./css/style.css">
 </head>
 <body>
-  <main class="tuner">
-    <header class="top-bar">
-      <div class="modes" role="group" aria-label="Вибір струни">
-        <button class="mode" type="button" data-mode="auto">Авто</button>
-        <button class="mode" type="button" data-mode="manual">Вручну</button>
-      </div>
-      <button id="settings-button" class="icon-button" type="button" aria-label="Налаштування">
-        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" aria-hidden="true">
-          <circle cx="12" cy="12" r="3" stroke-width="2"/>
-          <circle cx="12" cy="12" r="7" stroke-width="2"/>
-          <circle cx="12" cy="12" r="9.5" stroke-width="3" stroke-dasharray="3.73 3.73"/>
-        </svg>
-      </button>
-    </header>
+  <main>
+    <section id="tuner" class="screen" aria-label="Тюнер">
+      <header class="top-bar">
+        <div class="modes" role="group" aria-label="Вибір струни">
+          <button class="mode" type="button" data-mode="auto">Авто</button>
+          <button class="mode" type="button" data-mode="manual">Вручну</button>
+        </div>
+        <button id="settings-button" class="icon-button" type="button" aria-label="Налаштування">
+          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" aria-hidden="true">
+            <circle cx="12" cy="12" r="3" stroke-width="2"/>
+            <circle cx="12" cy="12" r="7" stroke-width="2"/>
+            <circle cx="12" cy="12" r="9.5" stroke-width="3" stroke-dasharray="3.73 3.73"/>
+          </svg>
+        </button>
+      </header>
 
-    <section id="reading" class="reading">
-      <p class="note"><span id="note-name">—</span><sub id="note-octave"></sub></p>
-      <dl class="values">
-        <div hidden><dt>центи</dt><dd id="cents">—</dd></div>
-        <div class="frequency"><dt>Гц</dt><dd id="frequency">—</dd></div>
-      </dl>
-      <p id="status" class="status" role="status"></p>
-      <button id="mic-button" class="mic-button" type="button" hidden>Увімкнути мікрофон</button>
+      <section id="reading" class="reading">
+        <p class="note"><span id="note-name">—</span><sub id="note-octave"></sub></p>
+        <dl class="values">
+          <div hidden><dt>центи</dt><dd id="cents">—</dd></div>
+          <div class="frequency"><dt>Гц</dt><dd id="frequency">—</dd></div>
+        </dl>
+        <p id="status" class="status" role="status"></p>
+        <button id="mic-button" class="mic-button" type="button" hidden>Увімкнути мікрофон</button>
+      </section>
+
+      <canvas id="visualization" class="visualization" aria-hidden="true"></canvas>
+
+      <div id="strings" class="strings" role="group" aria-label="Струни"></div>
     </section>
 
-    <canvas id="visualization" class="visualization" aria-hidden="true"></canvas>
+    <section id="metronome" class="screen" aria-label="Метроном" hidden>
+      <div id="meter-list" class="modes meters" role="group" aria-label="Розмір такту"></div>
 
-    <div id="strings" class="strings" role="group" aria-label="Струни"></div>
+      <div class="tempo">
+        <div id="beats" class="beats" aria-hidden="true"></div>
+        <p class="bpm"><span id="bpm">—</span><span class="bpm-unit">BPM</span></p>
+        <div class="bpm-controls">
+          <button id="bpm-down" class="bpm-step" type="button" aria-label="Повільніше на 1">−1</button>
+          <input id="bpm-slider" class="bpm-slider" type="range" aria-label="Темп">
+          <button id="bpm-up" class="bpm-step" type="button" aria-label="Швидше на 1">+1</button>
+        </div>
+        <p id="metronome-status" class="status" role="status"></p>
+      </div>
+
+      <button id="metronome-toggle" class="toggle" type="button">Старт</button>
+    </section>
   </main>
+
+  <nav class="tabs" aria-label="Вкладки">
+    <button class="tab" type="button" data-tab="tuner" aria-pressed="true">Тюнер</button>
+    <button class="tab" type="button" data-tab="metronome" aria-pressed="false">Метроном</button>
+  </nav>
 
   <dialog id="settings" class="settings" aria-labelledby="settings-title">
     <header class="top-bar">

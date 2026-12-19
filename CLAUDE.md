@@ -24,5 +24,5 @@
 
 ## Запуск і тести
 - Запуск: `start.cmd` → `http://localhost:8000/` (зупинка — Ctrl+C). Через `file://` не працює.
-- Тести: `http://localhost:8000/tests/pitch.html`.
+- Тести: `http://localhost:8000/tests/pitch.html` (тюнер, налаштування) і `…/tests/metronome.html`.
 - Node і Python на комп'ютері немає. `tools/serve.ps1` виконує PowerShell 5.1: тримати його в ASCII.

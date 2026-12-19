@@ -1,6 +1,6 @@
 // Збереження налаштувань у localStorage.
 
-import { A4 } from './config.js';
+import { A4, METRONOME } from './config.js';
 
 export const STORAGE_KEY = 'guitar-tuner-settings';
 
@@ -10,8 +10,14 @@ const DEFAULTS = {
   visualizationId: 'wave',
   a4: A4.default,
   vibration: true,
+  bpm: METRONOME.bpm.default,
+  meterId: '4/4',
 };
 const MODES = ['auto', 'manual'];
+
+function isIntegerBetween(value, { min, max }) {
+  return Number.isInteger(value) && value >= min && value <= max;
+}
 
 export function loadSettings() {
   let saved = null;
@@ -23,9 +29,8 @@ export function loadSettings() {
   }
   const settings = { ...DEFAULTS, ...saved };
   if (!MODES.includes(settings.mode)) settings.mode = DEFAULTS.mode;
-  if (!Number.isInteger(settings.a4) || settings.a4 < A4.min || settings.a4 > A4.max) {
-    settings.a4 = DEFAULTS.a4;
-  }
+  if (!isIntegerBetween(settings.a4, A4)) settings.a4 = DEFAULTS.a4;
+  if (!isIntegerBetween(settings.bpm, METRONOME.bpm)) settings.bpm = DEFAULTS.bpm;
   if (typeof settings.vibration !== 'boolean') settings.vibration = DEFAULTS.vibration;
   return settings;
 }

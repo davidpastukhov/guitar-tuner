@@ -5,6 +5,8 @@
   --text: #f2f4f5;
   --text-dim: #9aa4ab;
   --accent: #4ade80;
+  --first-beat: #facc15;
+  --tabs-height: calc(60px + env(safe-area-inset-bottom));
 }
 
 * {
@@ -34,11 +36,11 @@ button {
   outline-offset: 2px;
 }
 
-.tuner {
-  min-height: 100dvh;
+.screen {
+  min-height: calc(100dvh - var(--tabs-height));
   max-width: 560px;
   margin: 0 auto;
-  padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+  padding: max(16px, env(safe-area-inset-top)) 16px 12px;
   display: flex;
   flex-direction: column;
 }
@@ -139,7 +141,7 @@ button {
 .visualization {
   width: 100%;
   flex: 1 1 0;
-  min-height: 180px;
+  min-height: 130px;
   margin-bottom: 16px;
 }
 
@@ -321,4 +323,135 @@ body.is-minimal {
 /* На кольоровому фоні весь текст світлий. */
 .is-minimal :is(.note, .note sub, .values dt, .status, .icon-button) {
   color: var(--text);
+}
+
+/* Вкладки внизу екрана */
+.tabs {
+  position: sticky;
+  bottom: 0;
+  height: var(--tabs-height);
+  padding-bottom: env(safe-area-inset-bottom);
+  display: flex;
+  background: var(--surface);
+}
+
+.tab {
+  flex: 1;
+  background: none;
+  color: var(--text-dim);
+  font-weight: 600;
+}
+
+.tab[aria-pressed="true"] {
+  color: var(--text);
+  box-shadow: inset 0 3px var(--accent);
+}
+
+/* Метроном */
+.meters .mode {
+  flex: 1;
+  padding: 0;
+}
+
+.tempo {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+}
+
+.beats {
+  display: flex;
+  gap: 16px;
+}
+
+.beat {
+  width: 28px;
+  height: 28px;
+  border: 3px solid var(--text-dim);
+  border-radius: 50%;
+}
+
+.beat.is-active {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.beat:first-child {
+  border-color: var(--first-beat);
+}
+
+.beat.is-active:first-child {
+  background: var(--first-beat);
+}
+
+.bpm {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: clamp(110px, 34vw, 160px);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.bpm-unit {
+  font-size: 18px;
+  font-weight: 400;
+  color: var(--text-dim);
+}
+
+.bpm-controls {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.bpm-step {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 22px;
+  font-weight: 600;
+  user-select: none;
+}
+
+.bpm-slider {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.toggle {
+  min-height: 80px;
+  margin-bottom: 12px;
+  border-radius: 24px;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.toggle.is-playing {
+  background: var(--text);
+}
+
+/* Низькі екрани: більше місця для візуалізації. */
+@media (max-height: 680px) {
+  body:not(.is-minimal) .note {
+    font-size: 72px;
+  }
+
+  .tempo {
+    gap: 12px;
+  }
 }

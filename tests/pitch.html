@@ -5,15 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Перевірка тюнера</title>
   <link rel="icon" href="data:,">
-  <style>
-    :root { color-scheme: dark; }
-    body { margin: 0 auto; max-width: 720px; padding: 24px; background: #14181c; color: #f2f4f5; font-family: system-ui, sans-serif; }
-    button { min-height: 44px; margin: 0 8px 8px 0; padding: 0 16px; font: inherit; }
-    table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-    td, th { padding: 4px 8px; text-align: left; border-bottom: 1px solid #2c343a; }
-    .ok { color: #4ade80; }
-    .fail { color: #f87171; }
-  </style>
+  <link rel="stylesheet" href="./tests.css">
 </head>
 <body>
   <h1>Перевірка тюнера</h1>
@@ -32,7 +24,7 @@
   </table>
 
   <script type="module">
-    import { A4, COLORS, PITCH, VISUAL } from '../js/config.js';
+    import { A4, COLORS, METRONOME, PITCH, VISUAL } from '../js/config.js';
     import { loadSettings, saveSettings, STORAGE_KEY } from '../js/settings.js';
     import { centsToColor } from '../js/tuner/color.js';
     import { createHoldDetector } from '../js/tuner/hold.js';
@@ -41,22 +33,10 @@
     import { TUNINGS } from '../js/tuner/tunings.js';
     import { VISUALIZATIONS } from '../js/tuner/visualizations/index.js';
     import { createCentsSmoother } from '../js/tuner/visualizations/smoothing.js';
+    import { report, showSummary } from './report.js';
 
     const SIZE = 4096;
     const MAX_CENTS = 1;
-    let passed = 0;
-    let count = 0;
-
-    function report(name, ok, detail) {
-      count++;
-      if (ok) passed++;
-      const row = document.getElementById('results').insertRow();
-      row.insertCell().textContent = name;
-      row.insertCell().textContent = detail;
-      const mark = row.insertCell();
-      mark.textContent = ok ? 'OK' : 'ПОМИЛКА';
-      mark.className = ok ? 'ok' : 'fail';
-    }
 
     // harmonics — амплітуди обертонів, перший елемент — основний тон.
     function tone(frequency, sampleRate, harmonics = [1], amplitude = 0.2) {
@@ -198,19 +178,23 @@
     // Налаштування. Справжні значення користувача відновлюємо після тестів.
     const savedSettings = localStorage.getItem(STORAGE_KEY);
     try {
-      const initial = { mode: 'auto', tuningId: 'standard', visualizationId: 'wave', a4: A4.default, vibration: true };
+      const initial = {
+        mode: 'auto', tuningId: 'standard', visualizationId: 'wave', a4: A4.default, vibration: true,
+        bpm: METRONOME.bpm.default, meterId: '4/4',
+      };
       const defaults = JSON.stringify(initial);
       for (const [name, value] of [
         ['порожні', ''], ['пошкоджені', '{oops'], ['невідомий режим', '{"mode":"x"}'],
         ['A4 замале', '{"a4":429}'], ['A4 завелике', '{"a4":451}'], ['A4 — рядок', '{"a4":"440"}'],
         ['некоректна вібрація', '{"vibration":"так"}'],
+        ['BPM замале', '{"bpm":29}'], ['BPM завелике', '{"bpm":251}'], ['BPM дробове', '{"bpm":100.5}'],
       ]) {
         localStorage.setItem(STORAGE_KEY, value);
         const loaded = JSON.stringify(loadSettings());
         report(`Налаштування: ${name}`, loaded === defaults, loaded);
       }
       const old = { mode: 'manual', tuningId: 'open-g' };
-      const changed = { ...old, visualizationId: 'bar', a4: A4.min, vibration: false };
+      const changed = { ...old, visualizationId: 'bar', a4: A4.min, vibration: false, bpm: 72, meterId: '6/8' };
       for (const [name, value, expected] of [
         ['збереження', changed, changed], ['старий формат', old, { ...initial, ...old }],
       ]) {
@@ -223,9 +207,7 @@
       else localStorage.setItem(STORAGE_KEY, savedSettings);
     }
 
-    const summary =document.getElementById('summary');
-    summary.textContent = `Пройдено ${passed} з ${count}`;
-    summary.className = passed === count ? 'ok' : 'fail';
+    showSummary();
 
     // Генератор тону
     let context = null;
