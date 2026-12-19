@@ -122,7 +122,7 @@ export const WAVE = {
   margin: 12,
   axisHeight: 20,
   headOffset: 36,
-  lineWidth: 2.5,
+  lineWidth: 3,
   dotRadius: 4.5,
   haloRadius: 10,
   labelSize: 22,
@@ -137,7 +137,9 @@ export const NEEDLE = {
   tickGap: 8,
   majorTick: 12,
   minorTick: 6,
-  needleWidth: 6,
+  // Товщина стрілки біля осі та біля заокругленого кінця.
+  needleWidth: 7,
+  needleTipWidth: 4,
   hubRadius: 7,
 };
 

@@ -105,17 +105,17 @@ function drawTick(dial, cents, isMajor) {
   context.stroke();
 }
 
-// Стрілка звужується до вістря.
+// Стрілка трохи звужується догори й має заокруглений кінець.
 function drawNeedle(dial) {
   const { context } = view;
   const angle = toAngle(value.cents);
-  const half = NEEDLE.needleWidth / 2;
-  const tip = pointAt(dial, value.cents, dial.radius - NEEDLE.tickGap);
+  const side = Math.PI / 2;
+  const tipRadius = NEEDLE.needleTipWidth / 2;
+  const tip = pointAt(dial, value.cents, dial.radius - NEEDLE.tickGap - tipRadius);
   context.fillStyle = value.color;
   context.beginPath();
-  context.moveTo(dial.x - half * Math.sin(angle), dial.y + half * Math.cos(angle));
-  context.lineTo(tip.x, tip.y);
-  context.lineTo(dial.x + half * Math.sin(angle), dial.y - half * Math.cos(angle));
+  context.arc(dial.x, dial.y, NEEDLE.needleWidth / 2, angle + side, angle - side);
+  context.arc(tip.x, tip.y, tipRadius, angle - side, angle + side);
   context.fill();
 }
 
