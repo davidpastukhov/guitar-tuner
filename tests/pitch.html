@@ -30,8 +30,11 @@
   </table>
 
   <script type="module">
-    import { PITCH } from '../js/config.js';
+    import { PITCH, TUNING } from '../js/config.js';
+    import { loadSettings, saveSettings, STORAGE_KEY } from '../js/settings.js';
+    import { centsBetween, nearestIndex, noteFrequency, parseNote } from '../js/tuner/notes.js';
     import { createMedianFilter, detectPitch } from '../js/tuner/pitch.js';
+    import { TUNINGS } from '../js/tuner/tunings.js';
 
     const SIZE = 4096;
     const MAX_CENTS = 1;
@@ -106,7 +109,58 @@
     const filtered = [110, 110, 220, 110, 110].map((value) => median.push(value));
     report('Медіана прибирає викид', filtered.every((value) => value === 110), filtered.join(', '));
 
-    const summary = document.getElementById('summary');
+    // Ноти, центи й строї
+    function expectNear(name, actual, expected, tolerance) {
+      report(name, Math.abs(actual - expected) <= tolerance, actual.toFixed(3));
+    }
+
+    for (const [name, frequency] of Object.entries(strings)) {
+      expectNear(`Частота ${name}`, noteFrequency(name, 440), frequency, 0.01);
+    }
+    expectNear('A4 при опорній 432', noteFrequency('A4', 432), 432, 1e-9);
+    expectNear('A2 при опорній 432', noteFrequency('A2', 432), 108, 1e-9);
+
+    for (const [flat, sharp] of [['E♭2', 'D♯2'], ['A♭2', 'G♯2'], ['D♭3', 'C♯3'], ['G♭3', 'F♯3'], ['B♭3', 'A♯3']]) {
+      report(`${flat} = ${sharp}`, parseNote(flat).midi === parseNote(sharp).midi, `MIDI ${parseNote(flat).midi}`);
+    }
+
+    let parseError = null;
+    try { parseNote('H2'); } catch (error) { parseError = error; }
+    report('Некоректна нота дає помилку', parseError !== null, parseError?.message ?? 'помилки немає');
+
+    const e2 = noteFrequency('E2', 440);
+    for (const [name, cents] of [['E2', 0], ['F2', 100], ['E♭2', -100], ['E3', 1200], ['E1', -1200]]) {
+      expectNear(`Центи від E2 до ${name}`, centsBetween(noteFrequency(name, 440), e2), cents, 1e-6);
+    }
+
+    report('id строїв унікальні', new Set(TUNINGS.map(({ id }) => id)).size === TUNINGS.length, `строїв: ${TUNINGS.length}`);
+    for (const { name, notes } of TUNINGS) {
+      const targets = notes.map((note) => noteFrequency(note, TUNING.a4));
+      const rising = targets.every((target, i) => i === 0 || target > targets[i - 1]);
+      report(`${name}: 6 струн за зростанням`, notes.length === 6 && rising, notes.join(' '));
+      const found = targets.every((target, i) => [-40, 0, 40].every(
+        (cents) => nearestIndex(target * 2 ** (cents / 1200), targets) === i));
+      report(`${name}: струни ±40 центів розпізнано`, found, found ? 'усі' : 'не всі');
+    }
+
+    // Налаштування. Справжні значення користувача відновлюємо після тестів.
+    const savedSettings = localStorage.getItem(STORAGE_KEY);
+    try {
+      const defaults = '{"mode":"auto","tuningId":"standard"}';
+      for (const [name, value] of [['порожні', ''], ['пошкоджені', '{oops'], ['невідомий режим', '{"mode":"x"}']]) {
+        localStorage.setItem(STORAGE_KEY, value);
+        const loaded = JSON.stringify(loadSettings());
+        report(`Налаштування: ${name}`, loaded === defaults, loaded);
+      }
+      saveSettings({ mode: 'manual', tuningId: 'open-g' });
+      const loaded = JSON.stringify(loadSettings());
+      report('Налаштування: збереження', loaded === '{"mode":"manual","tuningId":"open-g"}', loaded);
+    } finally {
+      if (savedSettings === null) localStorage.removeItem(STORAGE_KEY);
+      else localStorage.setItem(STORAGE_KEY, savedSettings);
+    }
+
+    const summary =document.getElementById('summary');
     summary.textContent = `Пройдено ${passed} з ${count}`;
     summary.className = passed === count ? 'ok' : 'fail';
 
@@ -128,7 +182,7 @@
       oscillator.start();
     }
 
-    for (const frequency of [440, 329.63, 246.94, 196, 146.83, 110, 82.41, 0]) {
+    for (const frequency of [440, 329.63, 246.94, 196, 146.83, 110, 82.41, 73.42, 0]) {
       const button = document.createElement('button');
       button.textContent = frequency ? `${String(frequency).replace('.', ',')} Гц` : 'Стоп';
       button.addEventListener('click', () => play(frequency));

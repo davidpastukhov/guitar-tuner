@@ -10,10 +10,44 @@
 </head>
 <body>
   <main class="tuner">
-    <p class="reading"><span id="frequency" class="reading-value">—</span> <span class="reading-unit">Гц</span></p>
-    <p id="status" class="status" role="status"></p>
-    <button id="mic-button" class="mic-button" type="button" hidden>Увімкнути мікрофон</button>
+    <header class="top-bar">
+      <div class="modes" role="group" aria-label="Вибір струни">
+        <button class="mode" type="button" data-mode="auto">Авто</button>
+        <button class="mode" type="button" data-mode="manual">Вручну</button>
+      </div>
+      <button id="settings-button" class="icon-button" type="button" aria-label="Налаштування">
+        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" stroke-width="2"/>
+          <circle cx="12" cy="12" r="7" stroke-width="2"/>
+          <circle cx="12" cy="12" r="9.5" stroke-width="3" stroke-dasharray="3.73 3.73"/>
+        </svg>
+      </button>
+    </header>
+
+    <section class="reading">
+      <p class="note"><span id="note-name">—</span><sub id="note-octave"></sub></p>
+      <dl class="values">
+        <div><dt>центи</dt><dd id="cents">—</dd></div>
+        <div><dt>Гц</dt><dd id="frequency">—</dd></div>
+      </dl>
+      <p id="status" class="status" role="status"></p>
+      <button id="mic-button" class="mic-button" type="button" hidden>Увімкнути мікрофон</button>
+    </section>
+
+    <div id="strings" class="strings" role="group" aria-label="Струни"></div>
   </main>
+
+  <dialog id="settings" class="settings" aria-labelledby="settings-title">
+    <header class="top-bar">
+      <h1 id="settings-title">Налаштування</h1>
+      <button id="settings-close" class="icon-button" type="button" aria-label="Закрити">✕</button>
+    </header>
+    <fieldset class="options">
+      <legend>Стрій</legend>
+      <div id="tuning-list"></div>
+    </fieldset>
+  </dialog>
+
   <script type="module" src="./js/main.js"></script>
 </body>
 </html>
