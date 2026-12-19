@@ -54,7 +54,9 @@ async function setUpOffline() {
     await registration?.unregister();
     return;
   }
-  await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
+  const registration = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
+  const { watchForUpdates } = await import('./update.js');
+  watchForUpdates(registration);
 }
 
 window.addEventListener('load', () => {

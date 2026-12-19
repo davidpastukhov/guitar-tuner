@@ -12,6 +12,7 @@ export function createPresetsUi({ getTempo, onSelect, onError }) {
   const list = document.getElementById('preset-list');
   const form = document.getElementById('preset-form');
   const title = document.getElementById('preset-title');
+  const artist = document.getElementById('preset-artist');
   const editor = createPresetEditor();
 
   let custom = loadCustomPresets();
@@ -122,11 +123,11 @@ export function createPresetsUi({ getTempo, onSelect, onError }) {
     event.preventDefault();
     const name = title.value.trim();
     if (!name) return;
-    const preset = { title: name, ...getTempo() };
+    const preset = { title: name, artist: artist.value.trim(), ...getTempo() };
     if (!setCustom([preset, ...custom])) return;
     selected = preset;
-    title.value = '';
-    title.blur(); // ховає клавіатуру
+    title.value = artist.value = '';
+    document.activeElement?.blur(); // ховає клавіатуру
     render();
   });
 

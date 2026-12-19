@@ -1,8 +1,9 @@
 // «Стрілка»: аналоговий індикатор із дугою від −50 до +50 центів.
 
 import { COLORS, NEEDLE, TUNING, VISUAL } from '../../config.js';
-import { formatCents } from '../notes.js';
-import { centsToPosition, createCanvasView } from './canvas-view.js';
+import {
+  centsToPosition, createCanvasView, createFadingGradient, drawScaleLabels, forEachTick,
+} from './canvas-view.js';
 
 export const showsCents = false;
 
@@ -33,70 +34,98 @@ function toAngle(cents) {
 }
 
 function layout() {
-  const margin = NEEDLE.labelSize * 2;
+  const margin = VISUAL.labelSize * 2;
   const radius = Math.max(0, Math.min(
     (view.width / 2 - margin) / Math.sin(MAX_ANGLE),
-    view.height - margin - NEEDLE.hubRadius,
+    view.height - margin - NEEDLE.topGap - NEEDLE.hubRadius,
   ));
   // Центруємо по вертикалі весь індикатор: підписи, дугу й вісь стрілки.
-  const y = (view.height + radius + margin - NEEDLE.hubRadius) / 2;
+  const y = (view.height + radius + margin + NEEDLE.topGap - NEEDLE.hubRadius) / 2;
   return { x: view.width / 2, y, radius };
 }
 
+function pointAt({ x, y }, cents, distance) {
+  const angle = toAngle(cents);
+  return { x: x + distance * Math.cos(angle), y: y + distance * Math.sin(angle) };
+}
+
 function draw() {
-  const { context } = view;
   const dial = layout();
   view.clear();
   if (dial.radius === 0) return;
+  drawZone(dial);
+  drawArc(dial);
+  forEachTick((cents, isMajor) => drawTick(dial, cents, isMajor));
+  drawScaleLabels(view, (cents) => pointAt(dial, cents, dial.radius + VISUAL.labelSize * 1.2));
+  if (value) drawNeedle(dial);
+  drawHub(dial);
+}
 
-  context.lineCap = 'butt';
-  drawArc(dial, -VISUAL.rangeCents, VISUAL.rangeCents, COLORS.track);
-  drawArc(dial, -TUNING.inTuneCents, TUNING.inTuneCents, COLORS.inTune);
-  for (let cents = -VISUAL.rangeCents; cents <= VISUAL.rangeCents; cents += NEEDLE.tickCents) {
-    drawTick(dial, cents);
-  }
-  for (const cents of [-VISUAL.rangeCents, 0, VISUAL.rangeCents]) drawLabel(dial, cents);
-
-  if (value) drawRay(dial, value.cents, 0, dial.radius - NEEDLE.arcWidth, NEEDLE.needleWidth, value.color);
-  context.fillStyle = value?.color ?? COLORS.scale;
+// Зелений сектор, що проступає ближче до дуги.
+function drawZone({ x, y, radius }) {
+  const { context } = view;
+  const gradient = context.createRadialGradient(x, y, radius * 0.35, x, y, radius);
+  gradient.addColorStop(0, COLORS.inTuneZoneEdge);
+  gradient.addColorStop(1, COLORS.inTuneZoneStrong);
+  context.fillStyle = gradient;
   context.beginPath();
-  context.arc(dial.x, dial.y, NEEDLE.hubRadius, 0, 2 * Math.PI);
+  context.moveTo(x, y);
+  context.arc(x, y, radius, toAngle(-TUNING.inTuneCents), toAngle(TUNING.inTuneCents));
   context.fill();
 }
 
-function drawArc({ x, y, radius }, from, to, color) {
+function drawArc({ x, y, radius }) {
   const { context } = view;
-  context.strokeStyle = color;
+  const left = x - radius * Math.sin(MAX_ANGLE);
+  const right = x + radius * Math.sin(MAX_ANGLE);
+  context.lineCap = 'butt';
   context.lineWidth = NEEDLE.arcWidth;
+  context.strokeStyle = createFadingGradient(view, [left, 0, right, 0], COLORS.axis, COLORS.axisEdge, 0.2);
   context.beginPath();
-  context.arc(x, y, radius, toAngle(from), toAngle(to));
+  context.arc(x, y, radius, toAngle(-VISUAL.rangeCents), toAngle(VISUAL.rangeCents));
+  context.stroke();
+
+  context.strokeStyle = COLORS.inTune;
+  context.lineWidth = NEEDLE.arcWidth * 1.5;
+  context.beginPath();
+  context.arc(x, y, radius, toAngle(-TUNING.inTuneCents), toAngle(TUNING.inTuneCents));
   context.stroke();
 }
 
-function drawRay({ x, y }, cents, from, to, width, color) {
+function drawTick(dial, cents, isMajor) {
   const { context } = view;
-  const angle = toAngle(cents);
-  context.strokeStyle = color;
-  context.lineWidth = width;
-  context.lineCap = 'round';
+  const start = pointAt(dial, cents, dial.radius - NEEDLE.tickGap);
+  const length = isMajor ? NEEDLE.majorTick : NEEDLE.minorTick;
+  const end = pointAt(dial, cents, dial.radius - NEEDLE.tickGap - length);
+  context.strokeStyle = isMajor ? COLORS.axis : COLORS.guide;
+  context.lineWidth = 1;
   context.beginPath();
-  context.moveTo(x + from * Math.cos(angle), y + from * Math.sin(angle));
-  context.lineTo(x + to * Math.cos(angle), y + to * Math.sin(angle));
+  context.moveTo(start.x, start.y);
+  context.lineTo(end.x, end.y);
   context.stroke();
 }
 
-function drawTick(dial, cents) {
-  const end = dial.radius - NEEDLE.arcWidth;
-  drawRay(dial, cents, end - NEEDLE.tickLength, end, 2, COLORS.scale);
+// Стрілка звужується до вістря.
+function drawNeedle(dial) {
+  const { context } = view;
+  const angle = toAngle(value.cents);
+  const half = NEEDLE.needleWidth / 2;
+  const tip = pointAt(dial, value.cents, dial.radius - NEEDLE.tickGap);
+  context.fillStyle = value.color;
+  context.beginPath();
+  context.moveTo(dial.x - half * Math.sin(angle), dial.y + half * Math.cos(angle));
+  context.lineTo(tip.x, tip.y);
+  context.lineTo(dial.x + half * Math.sin(angle), dial.y - half * Math.cos(angle));
+  context.fill();
 }
 
-function drawLabel({ x, y, radius }, cents) {
+function drawHub({ x, y }) {
   const { context } = view;
-  const angle = toAngle(cents);
-  const distance = radius + NEEDLE.arcWidth / 2 + NEEDLE.labelSize;
-  context.fillStyle = COLORS.scale;
-  context.font = `${NEEDLE.labelSize}px system-ui, sans-serif`;
-  context.textAlign = 'center';
-  context.textBaseline = 'middle';
-  context.fillText(formatCents(cents), x + distance * Math.cos(angle), y + distance * Math.sin(angle));
+  context.beginPath();
+  context.arc(x, y, NEEDLE.hubRadius, 0, 2 * Math.PI);
+  context.fillStyle = COLORS.background;
+  context.fill();
+  context.strokeStyle = value?.color ?? COLORS.axis;
+  context.lineWidth = 2;
+  context.stroke();
 }

@@ -11,6 +11,8 @@ export const PITCH = {
 };
 
 export const AUDIO = {
+  // Якщо за стільки мс браузер не ввімкнув звук сам, показуємо кнопку «Почати».
+  startButtonDelayMs: 400,
   // Мінімальна довжина вікна аналізу, с. Округлюється вгору до степеня двійки:
   // 4096 семплів при 44,1 і 48 кГц.
   windowSeconds: 0.08,
@@ -75,21 +77,31 @@ export const COLORS = {
   ],
   inTune: `rgb(${GREEN.join(', ')})`,
   inTuneZone: 'rgba(74, 222, 128, 0.16)',
+  inTuneZoneStrong: 'rgba(74, 222, 128, 0.3)',
   inTuneZoneEdge: 'rgba(74, 222, 128, 0)',
   zeroLine: 'rgba(242, 244, 245, 0.45)',
   guide: 'rgba(242, 244, 245, 0.1)',
+  // Вісь і великі поділки; axisEdge — той самий колір, повністю прозорий.
+  axis: 'rgba(242, 244, 245, 0.38)',
+  axisEdge: 'rgba(242, 244, 245, 0)',
   // Повзунок «Шкали»: світлий, щоб не зливався із зеленою зоною.
   slider: '#f2f4f5',
-  sliderOutline: '#14181c',
-  // Смуга або дуга шкали та її підписи.
-  track: 'rgba(242, 244, 245, 0.16)',
-  scale: '#9aa4ab',
+  // Підписи шкали.
+  scale: '#7d878e',
+  // Те саме, що --bg у style.css.
+  background: '#14181c',
 };
 
 // Спільне для всіх візуалізацій.
 export const VISUAL = {
   // Край осі, центи: від −50 до +50.
   rangeCents: 50,
+  // Поділки: дрібні й великі, центи.
+  tickCents: 5,
+  majorTickCents: 10,
+  // Які поділки підписати й розмір підпису, px.
+  labelled: [-40, -20, 0, 20, 40],
+  labelSize: 12,
 };
 
 export const WAVE = {
@@ -97,40 +109,48 @@ export const WAVE = {
   historySeconds: 6,
   // Довша пауза між кадрами (застосунок був у фоні) розриває лінію, мс.
   maxGapMs: 500,
-  // Тонкі вертикальні лінії по обидва боки від центру, центи; підписані — labelled.
-  guides: [10, 20, 30, 40],
-  labelled: [20, 40],
-  guideLabelSize: 12,
-  // Зелена зона тане на краях: ширина переходу по обидва боки від межі, центи.
-  zoneFadeCents: 2,
   // Не частіше ніж раз на стільки мс додаємо точку в історію.
   pointMs: 30,
-  // Розміри в CSS-пікселях.
-  lineWidth: 4,
-  dotRadius: 9,
-  labelSize: 30,
+  // Тонкі вертикальні лінії по обидва боки від центру, центи.
+  guides: [10, 20, 30, 40],
+  // Зелена зона тане на краях: ширина переходу по обидва боки від межі, центи.
+  zoneFadeCents: 2,
+  // Яка частка висоти полотна тане вгорі та внизу.
+  topFade: 0.3,
+  bottomFade: 0.1,
+  // Розміри в CSS-пікселях. headOffset — відстань поточної точки від низу полотна.
+  margin: 12,
+  axisHeight: 20,
+  headOffset: 36,
+  lineWidth: 2.5,
+  dotRadius: 4.5,
+  haloRadius: 10,
+  labelSize: 22,
 };
 
 export const NEEDLE = {
   // Нахил стрілки на краю шкали, градуси від вертикалі.
   maxAngleDegrees: 55,
-  tickCents: 10,
-  // Розміри в CSS-пікселях.
-  arcWidth: 12,
-  tickLength: 10,
+  // Розміри в CSS-пікселях. topGap — місце для напису «Зіграй струну».
+  topGap: 20,
+  arcWidth: 2,
+  tickGap: 8,
+  majorTick: 12,
+  minorTick: 6,
   needleWidth: 6,
-  hubRadius: 12,
-  labelSize: 16,
+  hubRadius: 7,
 };
 
 export const BAR = {
   // Розміри в CSS-пікселях.
   margin: 20,
-  trackHeight: 28,
-  sliderWidth: 8,
-  sliderHeight: 84,
+  majorTick: 22,
+  minorTick: 10,
+  zoneHeight: 110,
+  sliderWidth: 3,
+  sliderHeight: 76,
   sliderOutline: 3,
-  labelSize: 16,
+  knobRadius: 6,
 };
 
 export const METRONOME = {

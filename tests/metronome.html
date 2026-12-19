@@ -167,7 +167,7 @@
       saveCustomPresets([mine]);
       report('Власні пресети: збереження', JSON.stringify(loadCustomPresets()) === JSON.stringify([mine]), mine.title);
 
-      const edit = { title: 'Karma Police', bpm: 150, meterId: '4/4' };
+      const edit = { title: 'Karma Police', artist: 'Radiohead', bpm: 150, meterId: '4/4' };
       savePresetEdits({ 'karma-police': edit, unknown: edit, 'beta-karotyn': { ...edit, bpm: 999 } });
       const edits = JSON.stringify(loadPresetEdits());
       report('Правки вбудованих: збереження, хибні пропущено', edits === JSON.stringify({ 'karma-police': edit }), edits);

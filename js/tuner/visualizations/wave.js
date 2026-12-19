@@ -2,7 +2,9 @@
 
 import { COLORS, TUNING, WAVE } from '../../config.js';
 import { formatCents } from '../notes.js';
-import { centsToPosition, createCanvasView } from './canvas-view.js';
+import {
+  centsToPosition, createCanvasView, createFadingGradient, drawScaleLabels,
+} from './canvas-view.js';
 
 /** Візуалізація сама показує центи, тому велике число під нотою зайве. */
 export const showsCents = true;
@@ -55,12 +57,16 @@ function dropOldPoints(now) {
 }
 
 function toX(cents) {
-  return view.width / 2 + centsToPosition(cents) * (view.width / 2 - WAVE.dotRadius);
+  return view.width / 2 + centsToPosition(cents) * (view.width / 2 - WAVE.margin);
+}
+
+// Полотно закінчується над рядком підписів.
+function getBottom() {
+  return view.height - WAVE.axisHeight;
 }
 
 function toY(time, now) {
-  const bottom = view.height - WAVE.labelSize;
-  return bottom * (1 - (now - time) / HISTORY_MS);
+  return (getBottom() - WAVE.headOffset) * (1 - (now - time) / HISTORY_MS);
 }
 
 function draw(now) {
@@ -70,65 +76,57 @@ function draw(now) {
     const isCurrent = head && i === segments.length - 1;
     drawLine(isCurrent ? [...points, head] : points, now);
   });
+  fadeEdges();
+  drawScaleLabels(view, (cents) => ({ x: toX(cents), y: view.height - WAVE.axisHeight / 2 }));
   if (head) drawHead(now);
 }
 
 function drawGrid() {
-  drawZone();
-  for (const cents of WAVE.guides) {
-    drawGuide(-cents);
-    drawGuide(cents);
-  }
-
-  const { context, width, height } = view;
-  context.strokeStyle = COLORS.zeroLine;
-  context.lineWidth = 1;
-  context.lineCap = 'butt';
-  context.setLineDash([3, 5]);
-  drawVertical(width / 2, 0, height);
-  context.setLineDash([]);
-}
-
-// Зелена зона: рівна всередині, з м'яким переходом на межах.
-function drawZone() {
-  const { context, height } = view;
+  const { context } = view;
+  // Зелена зона з м'яким переходом: її межа — посередині переходу.
   const edge = TUNING.inTuneCents + WAVE.zoneFadeCents;
   const left = toX(-edge);
   const right = toX(edge);
-  // Перехід завширшки 2 × zoneFadeCents, тобто межа зони — посередині нього.
-  const fade = WAVE.zoneFadeCents / edge;
-  const gradient = context.createLinearGradient(left, 0, right, 0);
-  gradient.addColorStop(0, COLORS.inTuneZoneEdge);
-  gradient.addColorStop(fade, COLORS.inTuneZone);
-  gradient.addColorStop(1 - fade, COLORS.inTuneZone);
-  gradient.addColorStop(1, COLORS.inTuneZoneEdge);
-  context.fillStyle = gradient;
-  context.fillRect(left, 0, right - left, height);
-}
+  context.fillStyle = createFadingGradient(
+    view, [left, 0, right, 0], COLORS.inTuneZone, COLORS.inTuneZoneEdge, WAVE.zoneFadeCents / edge,
+  );
+  context.fillRect(left, 0, right - left, getBottom());
 
-function drawGuide(cents) {
-  const { context, height } = view;
-  const x = toX(cents);
-  const isLabelled = WAVE.labelled.includes(Math.abs(cents));
-  const top = isLabelled ? WAVE.guideLabelSize * 1.5 : 0;
-  context.strokeStyle = COLORS.guide;
   context.lineWidth = 1;
   context.lineCap = 'butt';
-  drawVertical(x, top, height);
-  if (!isLabelled) return;
-  context.fillStyle = COLORS.scale;
-  context.font = `${WAVE.guideLabelSize}px system-ui, sans-serif`;
-  context.textAlign = 'center';
-  context.textBaseline = 'top';
-  context.fillText(formatCents(cents), x, 0);
+  context.strokeStyle = COLORS.guide;
+  for (const cents of WAVE.guides) {
+    drawVertical(toX(-cents));
+    drawVertical(toX(cents));
+  }
+  context.strokeStyle = COLORS.zeroLine;
+  context.setLineDash([3, 5]);
+  drawVertical(toX(0));
+  context.setLineDash([]);
 }
 
-function drawVertical(x, from, to) {
+function drawVertical(x) {
   const { context } = view;
   context.beginPath();
-  context.moveTo(x, from);
-  context.lineTo(x, to);
+  context.moveTo(x, 0);
+  context.lineTo(x, getBottom());
   context.stroke();
+}
+
+// Полотно й лінія плавно тануть угорі та внизу замість різкого обриву.
+function fadeEdges() {
+  const { context, width, height } = view;
+  const bottom = getBottom();
+  if (bottom <= 0) return;
+  const mask = context.createLinearGradient(0, 0, 0, bottom);
+  mask.addColorStop(0, 'rgba(0, 0, 0, 0)');
+  mask.addColorStop(WAVE.topFade, 'rgba(0, 0, 0, 1)');
+  mask.addColorStop(1 - WAVE.bottomFade, 'rgba(0, 0, 0, 1)');
+  mask.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  context.globalCompositeOperation = 'destination-in';
+  context.fillStyle = mask;
+  context.fillRect(0, 0, width, height);
+  context.globalCompositeOperation = 'source-over';
 }
 
 function drawLine(points, now) {
@@ -149,20 +147,29 @@ function drawLine(points, now) {
   }
 }
 
+// Маленька точка в легкому ореолі, поруч — число центів.
 function drawHead(now) {
   const { context, width } = view;
   const x = toX(head.cents);
   const y = toY(head.time, now);
   context.fillStyle = head.color;
-  context.beginPath();
-  context.arc(x, y, WAVE.dotRadius, 0, 2 * Math.PI);
-  context.fill();
+  context.globalAlpha = 0.2;
+  drawCircle(x, y, WAVE.haloRadius);
+  context.globalAlpha = 1;
+  drawCircle(x, y, WAVE.dotRadius);
 
-  context.font = `700 ${WAVE.labelSize}px system-ui, sans-serif`;
+  context.font = `600 ${WAVE.labelSize}px system-ui, sans-serif`;
   context.textBaseline = 'middle';
-  const gap = WAVE.dotRadius * 2;
-  // Біля правого краю число переходить ліворуч від кружечка.
+  const gap = WAVE.haloRadius + 8;
+  // Біля правого краю число переходить ліворуч від точки.
   const fits = x + gap + context.measureText('+000').width <= width;
   context.textAlign = fits ? 'left' : 'right';
   context.fillText(head.label, fits ? x + gap : x - gap, y);
+}
+
+function drawCircle(x, y, radius) {
+  const { context } = view;
+  context.beginPath();
+  context.arc(x, y, radius, 0, 2 * Math.PI);
+  context.fill();
 }

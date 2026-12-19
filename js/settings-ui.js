@@ -79,6 +79,8 @@ export function openTunerSettings({
   vibration.checked = settings.vibration;
   vibration.onchange = () => onVibrationChange(vibration.checked);
   show('tuner');
+  // На iPhone вібрації немає, тож і перемикач зайвий.
+  if (!navigator.vibrate) document.getElementById('signals').hidden = true;
 }
 
 /** sounds передає метроном, щоб тюнер не завантажував його файлів. */

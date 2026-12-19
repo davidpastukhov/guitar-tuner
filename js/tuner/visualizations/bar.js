@@ -1,8 +1,9 @@
-// «Шкала»: горизонтальна смуга з повзунком. Центр — 0 центів.
+// «Шкала»: горизонтальна лінійка з поділками й повзунком. Центр — 0 центів.
 
 import { BAR, COLORS, TUNING, VISUAL } from '../../config.js';
-import { formatCents } from '../notes.js';
-import { centsToPosition, createCanvasView } from './canvas-view.js';
+import {
+  centsToPosition, createCanvasView, createFadingGradient, drawScaleLabels, forEachTick,
+} from './canvas-view.js';
 
 export const showsCents = false;
 
@@ -34,33 +35,46 @@ function draw() {
   const { context, height } = view;
   const middle = height / 2;
   view.clear();
+  drawZone(middle);
 
-  drawBand(-VISUAL.rangeCents, VISUAL.rangeCents, COLORS.track);
-  drawBand(-TUNING.inTuneCents, TUNING.inTuneCents, COLORS.inTune);
+  // Вісь, що тане на краях.
+  const left = toX(-VISUAL.rangeCents);
+  const right = toX(VISUAL.rangeCents);
+  context.fillStyle = createFadingGradient(view, [left, 0, right, 0], COLORS.axis, COLORS.axisEdge, 0.15);
+  context.fillRect(left, middle - 0.5, right - left, 1);
 
-  context.fillStyle = COLORS.scale;
-  context.font = `${BAR.labelSize}px system-ui, sans-serif`;
-  context.textAlign = 'center';
-  context.textBaseline = 'top';
-  for (const cents of [-VISUAL.rangeCents, 0, VISUAL.rangeCents]) {
-    context.fillText(formatCents(cents), toX(cents), middle + BAR.sliderHeight / 2 + BAR.labelSize / 2);
-  }
-
-  if (!value) return;
-  context.fillStyle = COLORS.slider;
-  context.strokeStyle = COLORS.sliderOutline;
-  context.lineWidth = BAR.sliderOutline * 2; // внутрішню половину перекриє заливка
-  context.beginPath();
-  context.roundRect(
-    toX(value.cents) - BAR.sliderWidth / 2, middle - BAR.sliderHeight / 2,
-    BAR.sliderWidth, BAR.sliderHeight, BAR.sliderWidth / 2,
-  );
-  context.stroke();
-  context.fill();
+  forEachTick((cents, isMajor) => {
+    const length = isMajor ? BAR.majorTick : BAR.minorTick;
+    context.fillStyle = isMajor ? COLORS.axis : COLORS.guide;
+    context.fillRect(toX(cents) - 0.5, middle - length / 2, 1, length);
+  });
+  const labelY = middle + BAR.sliderHeight / 2 + VISUAL.labelSize * 1.5;
+  drawScaleLabels(view, (cents) => ({ x: toX(cents), y: labelY }));
+  if (value) drawSlider(middle);
 }
 
-function drawBand(from, to, color) {
-  const left = toX(from);
-  view.context.fillStyle = color;
-  view.context.fillRect(left, (view.height - BAR.trackHeight) / 2, toX(to) - left, BAR.trackHeight);
+// Зелена зона з м'якими верхнім і нижнім краями.
+function drawZone(middle) {
+  const { context } = view;
+  const top = middle - BAR.zoneHeight / 2;
+  const left = toX(-TUNING.inTuneCents);
+  context.fillStyle = createFadingGradient(
+    view, [0, top, 0, top + BAR.zoneHeight], COLORS.inTuneZoneStrong, COLORS.inTuneZoneEdge, 0.4,
+  );
+  context.fillRect(left, top, toX(TUNING.inTuneCents) - left, BAR.zoneHeight);
+}
+
+// Тонка риска з кружечком угорі. Темний контур відділяє її від поділок.
+function drawSlider(middle) {
+  const { context } = view;
+  const x = toX(value.cents);
+  const top = middle - BAR.sliderHeight / 2;
+  const path = new Path2D();
+  path.roundRect(x - BAR.sliderWidth / 2, top, BAR.sliderWidth, BAR.sliderHeight, BAR.sliderWidth / 2);
+  path.arc(x, top, BAR.knobRadius, 0, 2 * Math.PI);
+  context.strokeStyle = COLORS.background;
+  context.lineWidth = BAR.sliderOutline * 2; // внутрішню половину перекриє заливка
+  context.stroke(path);
+  context.fillStyle = COLORS.slider;
+  context.fill(path);
 }

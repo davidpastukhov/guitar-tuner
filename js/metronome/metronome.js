@@ -65,6 +65,7 @@ export function createMetronome(settings) {
 
   // Перший виклик має бути після дотику: інакше браузер не дозволить звук.
   async function openContext() {
+    setAudioSession('playback');
     if (!context) {
       context = new AudioContext({ latencyHint: 'interactive' });
       volume = context.createGain();
@@ -72,6 +73,12 @@ export function createMetronome(settings) {
       volume.connect(context.destination);
     }
     await context.resume();
+  }
+
+  // iPhone: 'playback' грає і в беззвучному режимі, але не дає тюнеру мікрофон,
+  // тому після виходу з метронома повертаємо 'auto'. В інших браузерах цього немає.
+  function setAudioSession(type) {
+    if (navigator.audioSession) navigator.audioSession.type = type;
   }
 
   function openOutput() {
@@ -249,6 +256,7 @@ export function createMetronome(settings) {
     leave() {
       stop();
       background.close();
+      setAudioSession('auto');
     },
   };
 }

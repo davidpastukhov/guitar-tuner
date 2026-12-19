@@ -10,7 +10,7 @@ const ERROR_TEXT = {
   SecurityError: 'Потрібен HTTPS або localhost',
 };
 
-const EMPTY = '—';
+const ENABLE_TEXT = 'Увімкнути мікрофон';
 
 const formatter = new Intl.NumberFormat('uk-UA', {
   minimumFractionDigits: 1,
@@ -43,6 +43,9 @@ export function createTunerUi({ onMicRequest, onModeChange, onStringSelect, onSe
   let needsButton = false;
   let color = ''; // колір відхилення; порожній — звичайний колір тексту
 
+  let isIdle = true; // немає звуку: значень не показуємо
+  let hasCents = true; // велике число центів; false, якщо центи показує візуалізація
+
   const centsHint = document.getElementById('cents-hint');
   const centsInfo = document.getElementById('cents-info');
 
@@ -69,13 +72,20 @@ export function createTunerUi({ onMicRequest, onModeChange, onStringSelect, onSe
     if (element.getAttribute('aria-pressed') !== value) element.setAttribute('aria-pressed', value);
   }
 
+  function setClass(element, name, enabled) {
+    if (element.classList.contains(name) !== enabled) element.classList.toggle(name, enabled);
+  }
+
   function render(index, centsText, frequencyText) {
     const note = notes[index];
-    setText(noteName, note ? note.letter + note.accidental : EMPTY);
+    setText(noteName, note ? note.letter + note.accidental : '');
     setText(noteOctave, note ? String(note.octave) : '');
     setText(cents, centsText);
     setText(frequency, frequencyText);
     setText(status, message);
+    setClass(reading, 'is-idle', isIdle);
+    // Під кнопкою мікрофона опускати напис нікуди.
+    setClass(reading, 'is-lowered', isIdle && hasCents && !needsButton);
     if (reading.style.getPropertyValue('--deviation') !== color) {
       reading.style.setProperty('--deviation', color);
     }
@@ -83,11 +93,19 @@ export function createTunerUi({ onMicRequest, onModeChange, onStringSelect, onSe
     stringButtons.forEach((button, i) => setPressed(button, i === index));
   }
 
-  function renderIdle(newMessage, newNeedsButton = false) {
+  // buttonText — напис на кнопці, якщо потрібен дотик.
+  function renderIdle(newMessage, buttonText = '') {
     message = newMessage;
-    needsButton = newNeedsButton;
+    needsButton = buttonText !== '';
+    if (needsButton) setText(micButton, buttonText);
     color = '';
-    render(selectedIndex, EMPTY, EMPTY);
+    isIdle = true;
+    render(selectedIndex, '', '');
+  }
+
+  // Те саме повідомлення після зміни строю, режиму чи візуалізації.
+  function refreshIdle() {
+    renderIdle(message, needsButton ? micButton.textContent : '');
   }
 
   function createStringButton(name, index) {
@@ -117,27 +135,30 @@ export function createTunerUi({ onMicRequest, onModeChange, onStringSelect, onSe
       notes = names.map(parseNote);
       stringButtons = names.map(createStringButton);
       strings.replaceChildren(...stringButtons);
-      renderIdle(message, needsButton);
+      refreshIdle();
     },
 
     /** selected — індекс вибраної струни в режимі 'manual'. */
     setMode(mode, selected) {
       selectedIndex = mode === 'manual' ? selected : null;
       for (const button of modeButtons) setPressed(button, button.dataset.mode === mode);
-      renderIdle(message, needsButton);
+      refreshIdle();
     },
 
     /** Ховає велике число центів, якщо його вже показує візуалізація. */
     setCentsVisible(visible) {
+      hasCents = visible;
       cents.parentElement.hidden = !visible;
       // Пояснення про центи має бути доступне і без великого числа.
       centsHint.hidden = visible;
+      if (isIdle) refreshIdle();
     },
 
     /** pitch — { index, cents, frequency, color, isFar, isReady }. */
     showPitch(pitch) {
       message = hintFor(pitch);
       needsButton = false;
+      isIdle = false;
       color = pitch.color;
       render(pitch.index, formatCents(pitch.cents), formatter.format(pitch.frequency));
     },
@@ -152,7 +173,9 @@ export function createTunerUi({ onMicRequest, onModeChange, onStringSelect, onSe
 
     showSilence: () => renderIdle('Зіграй струну'),
     showWaiting: () => renderIdle('Дозволь доступ до мікрофона'),
-    showMicOff: () => renderIdle('Мікрофон вимкнено', true),
-    showError: (error) => renderIdle(ERROR_TEXT[error.name] ?? 'Не вдалося ввімкнути мікрофон', true),
+    showMicOff: () => renderIdle('Мікрофон вимкнено', ENABLE_TEXT),
+    /** Браузер (насамперед на iPhone) вмикає звук лише після дотику. */
+    showTapToStart: () => renderIdle('Усе готово', 'Почати'),
+    showError: (error) => renderIdle(ERROR_TEXT[error.name] ?? 'Не вдалося ввімкнути мікрофон', ENABLE_TEXT),
   };
 }

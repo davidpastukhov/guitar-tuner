@@ -7,6 +7,7 @@
   <title>Гітарний тюнер</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/png" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/icon-maskable-512.png">
   <link rel="stylesheet" href="./css/style.css">
 </head>
 <body>
@@ -23,7 +24,17 @@
       <circle cx="12" cy="12" r="10"/>
       <path d="M12 11v6 M12 7v.01"/>
     </symbol>
+    <symbol id="pick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round">
+      <path d="M12 21.5C9 21.5 2.5 11 2.5 6.8 2.5 3.6 7 2.5 12 2.5s9.5 1.1 9.5 4.3C21.5 11 15 21.5 12 21.5z"/>
+      <path d="M8.5 8.6v1.8 M12 6.5v6 M15.5 8.6v1.8"/>
+    </symbol>
   </svg>
+
+  <div id="update" class="update" role="status" hidden>
+    <span>Є нова версія</span>
+    <button id="update-button" class="update-button" type="button">Оновити</button>
+    <button id="update-close" class="icon-button" type="button" aria-label="Пізніше">✕</button>
+  </div>
 
   <main>
     <section id="tuner" class="screen" aria-label="Тюнер">
@@ -37,17 +48,17 @@
         </button>
       </header>
 
-      <section id="reading" class="reading">
-        <p class="note"><span id="note-name">—</span><sub id="note-octave"></sub></p>
+      <section id="reading" class="reading is-idle">
+        <p class="note"><span id="note-name"></span><sub id="note-octave"></sub><svg class="note-idle" aria-hidden="true"><use href="#pick"/></svg></p>
         <div class="values-row">
           <dl class="values">
             <div hidden>
-              <dt>центи <button class="info-button" type="button" data-cents-info aria-label="Що таке цент?"><svg width="20" height="20" aria-hidden="true"><use href="#info"/></svg></button></dt>
-              <dd id="cents">—</dd>
+              <dt>Центи <button class="info-button" type="button" data-cents-info aria-label="Що таке цент?"><svg width="16" height="16" aria-hidden="true"><use href="#info"/></svg></button></dt>
+              <dd id="cents"></dd>
             </div>
-            <div class="frequency"><dt>Гц</dt><dd id="frequency">—</dd></div>
+            <div class="frequency"><dt>Гц</dt><dd id="frequency"></dd></div>
           </dl>
-          <button id="cents-hint" class="info-button cents-hint" type="button" data-cents-info aria-label="Що таке цент?">центи <svg width="20" height="20" aria-hidden="true"><use href="#info"/></svg></button>
+          <p id="cents-hint" class="cents-hint">Центи <button class="info-button" type="button" data-cents-info aria-label="Що таке цент?"><svg width="16" height="16" aria-hidden="true"><use href="#info"/></svg></button></p>
         </div>
         <p id="status" class="status" role="status"></p>
         <button id="mic-button" class="mic-button" type="button" hidden>Увімкнути мікрофон</button>
@@ -76,10 +87,13 @@
           <input id="bpm-slider" class="slider" type="range" aria-label="Темп">
           <button id="bpm-up" class="bpm-step" type="button" aria-label="Швидше на 1">+1</button>
         </div>
-        <div class="tap-row">
-          <button id="bpm-half" class="tap-button" type="button" aria-label="Удвічі повільніше">÷2</button>
-          <button id="tap" class="tap-button" type="button">Tap</button>
-          <button id="bpm-double" class="tap-button" type="button" aria-label="Удвічі швидше">×2</button>
+        <div class="tap-group">
+          <div class="tap-row">
+            <button id="bpm-half" class="tap-button" type="button" aria-label="Удвічі повільніше">÷2</button>
+            <button id="tap" class="tap-button" type="button" aria-describedby="tap-hint">Настукати</button>
+            <button id="bpm-double" class="tap-button" type="button" aria-label="Удвічі швидше">×2</button>
+          </div>
+          <p id="tap-hint" class="tap-hint">Торкайся «Настукати» в ритм пісні, і метроном сам підбере темп</p>
         </div>
         <p id="metronome-status" class="status" role="status"></p>
       </div>
@@ -89,6 +103,7 @@
       <h2 class="presets-title">Пісні</h2>
       <form id="preset-form" class="preset-form">
         <input id="preset-title" type="text" maxlength="60" placeholder="Назва пісні" aria-label="Назва пісні" autocomplete="off" required>
+        <input id="preset-artist" type="text" maxlength="60" placeholder="Автор або гурт" aria-label="Автор або гурт" autocomplete="off">
         <button type="submit">Додати</button>
       </form>
       <ul id="preset-list" class="presets"></ul>
@@ -121,7 +136,7 @@
         <button id="a4-up" type="button" aria-label="Збільшити на 1 Гц">+</button>
       </div>
     </fieldset>
-    <fieldset class="options" data-section="tuner">
+    <fieldset id="signals" class="options" data-section="tuner">
       <legend>Сигнали</legend>
       <label class="option">
         <input id="vibration" type="checkbox">
@@ -139,7 +154,7 @@
   </dialog>
 
   <dialog id="cents-info" class="sheet" aria-labelledby="cents-info-title">
-    <h2 id="cents-info-title">Що таке цент?</h2>
+    <h2 id="cents-info-title" tabindex="-1" autofocus>Що таке цент?</h2>
     <p>Цент — це дуже маленький крок висоти звуку: <strong>сота частина півтону</strong>. Від одного ладу гітари до сусіднього — рівно 100 центів.</p>
     <p>Тюнер показує, на скільки центів струна відійшла від потрібної ноти:</p>
     <ul>
@@ -152,10 +167,13 @@
   </dialog>
 
   <dialog id="preset-editor" class="sheet" aria-labelledby="preset-editor-title">
-    <h2 id="preset-editor-title">Змінити пісню</h2>
+    <h2 id="preset-editor-title" tabindex="-1" autofocus>Змінити пісню</h2>
     <form id="preset-editor-form">
       <label class="field">Назва
         <input id="preset-edit-title" type="text" maxlength="60" autocomplete="off" required>
+      </label>
+      <label class="field">Автор або гурт
+        <input id="preset-edit-artist" type="text" maxlength="60" autocomplete="off">
       </label>
       <label class="field" for="preset-edit-bpm">Темп, BPM</label>
       <div class="tap-row">

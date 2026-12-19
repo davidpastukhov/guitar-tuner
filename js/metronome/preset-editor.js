@@ -1,4 +1,4 @@
-// Вікно редагування пісні: назва, темп, розмір.
+// Вікно редагування пісні: назва, автор, темп, розмір.
 
 import { METRONOME } from '../config.js';
 import { METERS } from './meters.js';
@@ -7,6 +7,7 @@ export function createPresetEditor() {
   const dialog = document.getElementById('preset-editor');
   const form = document.getElementById('preset-editor-form');
   const title = document.getElementById('preset-edit-title');
+  const artist = document.getElementById('preset-edit-artist');
   const bpm = document.getElementById('preset-edit-bpm');
   const meter = document.getElementById('preset-edit-meter');
   const half = document.getElementById('preset-edit-half');
@@ -36,10 +37,11 @@ export function createPresetEditor() {
   return {
     /**
      * extraAction — { label, run } для додаткової кнопки або null.
-     * onSave({ title, bpm, meterId }) та run() повертають true, якщо вікно можна закрити.
+     * onSave({ title, artist, bpm, meterId }) та run() повертають true, якщо вікно можна закрити.
      */
     open(preset, { onSave, extraAction }) {
       title.value = preset.title;
+      artist.value = preset.artist ?? '';
       bpm.value = preset.bpm;
       meter.value = preset.meterId;
       updateButtons();
@@ -54,7 +56,13 @@ export function createPresetEditor() {
         event.preventDefault();
         title.value = title.value.trim();
         if (!form.reportValidity()) return;
-        if (onSave({ title: title.value, bpm: Number(bpm.value), meterId: meter.value })) dialog.close();
+        const isSaved = onSave({
+          title: title.value,
+          artist: artist.value.trim(),
+          bpm: Number(bpm.value),
+          meterId: meter.value,
+        });
+        if (isSaved) dialog.close();
       };
       dialog.showModal();
     },

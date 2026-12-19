@@ -1,6 +1,6 @@
 // Тюнер: поєднує мікрофон, визначення ноти, візуалізацію та екран.
 
-import { ATTACK, COLORS, PITCH, SMOOTHING, TUNING } from '../config.js';
+import { ATTACK, AUDIO, COLORS, PITCH, SMOOTHING, TUNING } from '../config.js';
 import { saveSettings } from '../settings.js';
 import { createAttackDetector } from './attack.js';
 import { createAudioInput } from './audio-input.js';
@@ -39,6 +39,7 @@ export function createTuner(settings) {
 
   let isActive = false; // чи відкрита вкладка тюнера
   let frameId = 0;
+  let startedAt = 0; // коли востаннє вмикали мікрофон
   let lastPitchTime = -Infinity;
   let visualization = null; // модуль поточної візуалізації; null, доки не завантажився
   let visualizationRequest = 0;
@@ -145,6 +146,7 @@ export function createTuner(settings) {
       return;
     }
     cancelAnimationFrame(frameId);
+    startedAt = performance.now();
     frameId = requestAnimationFrame(update);
   }
 
@@ -154,7 +156,9 @@ export function createTuner(settings) {
     if (input.state !== 'running') {
       forgetPitch();
       visualization?.update(reading);
-      ui.showMicOff();
+      if (input.state === 'off') ui.showMicOff();
+      // Зазвичай звук запускається сам за мить: не блимаємо кнопкою.
+      else if (now - startedAt > AUDIO.startButtonDelayMs) ui.showTapToStart();
       return;
     }
 

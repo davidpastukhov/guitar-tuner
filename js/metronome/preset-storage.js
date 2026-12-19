@@ -10,6 +10,7 @@ export const PRESET_EDITS_KEY = 'guitar-tuner-preset-edits';
 function isValid(preset) {
   const { min, max } = METRONOME.bpm;
   return typeof preset?.title === 'string' && preset.title.trim() !== ''
+    && ['string', 'undefined'].includes(typeof preset.artist)
     && Number.isInteger(preset.bpm) && preset.bpm >= min && preset.bpm <= max
     && METERS.some(({ id }) => id === preset.meterId);
 }
@@ -44,7 +45,7 @@ export function saveCustomPresets(presets) {
   return save(CUSTOM_PRESETS_KEY, presets);
 }
 
-/** Правки вбудованих пресетів: { [id]: { title, bpm, meterId } }. */
+/** Правки вбудованих пресетів: { [id]: { title, artist, bpm, meterId } }. */
 export function loadPresetEdits() {
   const saved = load(PRESET_EDITS_KEY);
   const edits = {};

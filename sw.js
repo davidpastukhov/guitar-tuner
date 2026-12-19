@@ -1,9 +1,9 @@
 // Офлайн-робота. Усі файли кешуються при встановленні й далі віддаються з кешу.
-// Нова версія завантажується повністю у фоні та діє з наступного запуску,
-// тому файли різних версій не змішуються.
+// Нова версія завантажується повністю у фоні й діє після кнопки «Оновити» або з наступного
+// запуску, тому файли різних версій не змішуються.
 
 // Хеш умісту файлів. Після будь-яких змін онови: правильне значення показує tests/pwa.html.
-const VERSION = 'f0289c9e781f';
+const VERSION = '91f456cab188';
 
 const FILES = [
   './index.html',
@@ -48,6 +48,7 @@ const FILES = [
   './js/tuner/visualizations/minimal.js',
   './js/tuner/visualizations/needle.js',
   './js/tuner/visualizations/wave.js',
+  './js/update.js',
 ];
 
 const PREFIX = 'guitar-tuner-';
@@ -59,6 +60,11 @@ self.addEventListener('install', (event) => {
     // reload: повз кеш браузера, щоб не зберегти стару версію файлу.
     await cache.addAll(FILES.map((file) => new Request(file, { cache: 'reload' })));
   })());
+});
+
+// Користувач натиснув «Оновити».
+self.addEventListener('message', (event) => {
+  if (event.data === 'activate') event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener('activate', (event) => {
