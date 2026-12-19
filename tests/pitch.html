@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Перевірка тюнера</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0 auto; max-width: 720px; padding: 24px; background: #14181c; color: #f2f4f5; font-family: system-ui, sans-serif; }
+    button { min-height: 44px; margin: 0 8px 8px 0; padding: 0 16px; font: inherit; }
+    table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    td, th { padding: 4px 8px; text-align: left; border-bottom: 1px solid #2c343a; }
+    .ok { color: #4ade80; }
+    .fail { color: #f87171; }
+  </style>
+</head>
+<body>
+  <h1>Перевірка тюнера</h1>
+
+  <h2>Генератор тону</h2>
+  <p>Відкрий тюнер в окремому вікні поруч і ввімкни тон. Низькі частоти динаміки ноутбука відтворюють погано.</p>
+  <div id="tones"></div>
+
+  <h2>Автотести</h2>
+  <p id="summary">Виконуються…</p>
+  <table>
+    <thead><tr><th>Тест</th><th>Результат</th><th></th></tr></thead>
+    <tbody id="results"></tbody>
+  </table>
+
+  <script type="module">
+    import { PITCH } from '../js/config.js';
+    import { createMedianFilter, detectPitch } from '../js/tuner/pitch.js';
+
+    const SIZE = 4096;
+    const MAX_CENTS = 1;
+    let passed = 0;
+    let count = 0;
+
+    function report(name, ok, detail) {
+      count++;
+      if (ok) passed++;
+      const row = document.getElementById('results').insertRow();
+      row.insertCell().textContent = name;
+      row.insertCell().textContent = detail;
+      const mark = row.insertCell();
+      mark.textContent = ok ? 'OK' : 'ПОМИЛКА';
+      mark.className = ok ? 'ok' : 'fail';
+    }
+
+    // harmonics — амплітуди обертонів, перший елемент — основний тон.
+    function tone(frequency, sampleRate, harmonics = [1], amplitude = 0.2) {
+      return Float32Array.from({ length: SIZE }, (_, i) => harmonics.reduce(
+        (sum, level, h) => sum + amplitude * level
+          * Math.sin(2 * Math.PI * frequency * (h + 1) * i / sampleRate + h * 0.7 + 0.3), 0));
+    }
+
+    // Псевдовипадковий шум, однаковий під час кожного запуску.
+    function noise(amplitude) {
+      let seed = 1;
+      return Float32Array.from({ length: SIZE }, () => {
+        seed = (seed * 48271) % 2147483647;
+        return amplitude * (seed / 1073741823.5 - 1);
+      });
+    }
+
+    function expectPitch(name, samples, sampleRate, expected) {
+      const result = detectPitch(samples, sampleRate, PITCH);
+      if (!result) return report(name, false, 'частоту не знайдено');
+      const cents = 1200 * Math.log2(result.frequency / expected);
+      report(name, Math.abs(cents) <= MAX_CENTS,
+        `${result.frequency.toFixed(3)} Гц (${cents.toFixed(3)} цента)`);
+    }
+
+    function expectNothing(name, samples, sampleRate = 48000) {
+      const result = detectPitch(samples, sampleRate, PITCH);
+      report(name, result === null, result ? `${result.frequency.toFixed(2)} Гц` : 'немає тону');
+    }
+
+    const strings = { D2: 73.42, E2: 82.41, A2: 110, D3: 146.83, G3: 196, B3: 246.94, E4: 329.63 };
+    const pluck = [1, 0.8, 0.6, 0.4, 0.2];
+    const weakFundamental = [0.4, 1, 0.7, 0.4, 0.2];
+
+    for (const rate of [44100, 48000]) {
+      for (const frequency of [60, 440, 1000]) {
+        expectPitch(`Синус ${frequency} Гц, ${rate}`, tone(frequency, rate), rate, frequency);
+      }
+      for (const [name, frequency] of Object.entries(strings)) {
+        expectPitch(`${name} синус, ${rate}`, tone(frequency, rate), rate, frequency);
+        expectPitch(`${name} з обертонами, ${rate}`, tone(frequency, rate, pluck), rate, frequency);
+        expectPitch(`${name} слабкий основний тон, ${rate}`, tone(frequency, rate, weakFundamental), rate, frequency);
+      }
+    }
+
+    const shifted = tone(110, 48000, pluck).map((sample) => sample + 0.1);
+    expectPitch('A2 з постійним зсувом', shifted, 48000, 110);
+
+    expectNothing('Тиша', new Float32Array(SIZE));
+    expectNothing('Слабкий шум', noise(0.002));
+    expectNothing('Гучний шум', noise(0.3));
+    expectNothing('Тон нижче порога гучності', tone(110, 48000, [1], 0.002));
+    expectNothing('2000 Гц — поза діапазоном', tone(2000, 48000));
+
+    const median = createMedianFilter(5);
+    const filtered = [110, 110, 220, 110, 110].map((value) => median.push(value));
+    report('Медіана прибирає викид', filtered.every((value) => value === 110), filtered.join(', '));
+
+    const summary = document.getElementById('summary');
+    summary.textContent = `Пройдено ${passed} з ${count}`;
+    summary.className = passed === count ? 'ok' : 'fail';
+
+    // Генератор тону
+    let context = null;
+    let oscillator = null;
+
+    function play(frequency) {
+      oscillator?.stop();
+      oscillator = null;
+      if (!frequency) return;
+      context ??= new AudioContext();
+      context.resume();
+      const gain = context.createGain();
+      gain.gain.value = 0.3;
+      oscillator = context.createOscillator();
+      oscillator.frequency.value = frequency;
+      oscillator.connect(gain).connect(context.destination);
+      oscillator.start();
+    }
+
+    for (const frequency of [440, 329.63, 246.94, 196, 146.83, 110, 82.41, 0]) {
+      const button = document.createElement('button');
+      button.textContent = frequency ? `${String(frequency).replace('.', ',')} Гц` : 'Стоп';
+      button.addEventListener('click', () => play(frequency));
+      document.getElementById('tones').append(button);
+    }
+  </script>
+</body>
+</html>
