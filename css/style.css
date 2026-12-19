@@ -348,18 +348,23 @@ body.is-minimal {
 }
 
 /* Метроном */
+.meters {
+  flex: 1;
+  margin-right: 8px;
+}
+
 .meters .mode {
   flex: 1;
   padding: 0;
 }
 
 .tempo {
-  flex: 1;
+  margin: 20px 0 16px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 24px;
+  gap: 20px;
 }
 
 .beats {
@@ -423,8 +428,9 @@ body.is-minimal {
   user-select: none;
 }
 
-.bpm-slider {
+.slider {
   flex: 1;
+  width: 100%;
   min-width: 0;
   height: 48px;
   margin: 0;
@@ -445,6 +451,119 @@ body.is-minimal {
   background: var(--text);
 }
 
+.tap-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 2fr 1fr;
+  gap: 12px;
+}
+
+.tap-button {
+  min-height: 56px;
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 20px;
+  font-weight: 600;
+  user-select: none;
+}
+
+.tap-button:active {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.tap-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+#metronome-status {
+  min-height: 0;
+  font-size: 16px;
+}
+
+/* Пісні */
+.presets-title {
+  margin: 12px 0 8px;
+  font-size: 16px;
+  font-weight: 400;
+  color: var(--text-dim);
+}
+
+.preset-form {
+  display: flex;
+  gap: 8px;
+}
+
+.preset-form input {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.preset-form button {
+  padding: 0 18px;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.presets {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.presets li {
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+}
+
+.preset {
+  flex: 1;
+  min-width: 0;
+  min-height: 60px;
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+}
+
+.preset[aria-pressed="true"] {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.preset-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.preset-artist {
+  display: block;
+  font-size: 14px;
+  opacity: 0.7;
+}
+
+.preset-tempo {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Низькі екрани: більше місця для візуалізації. */
 @media (max-height: 680px) {
   body:not(.is-minimal) .note {
@@ -452,6 +571,7 @@ body.is-minimal {
   }
 
   .tempo {
-    gap: 12px;
+    margin: 12px 0 8px;
+    gap: 10px;
   }
 }

@@ -9,6 +9,14 @@
   <link rel="stylesheet" href="./css/style.css">
 </head>
 <body>
+  <svg hidden>
+    <symbol id="gear" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+      <circle cx="12" cy="12" r="3" stroke-width="2"/>
+      <circle cx="12" cy="12" r="7" stroke-width="2"/>
+      <circle cx="12" cy="12" r="9.5" stroke-width="3" stroke-dasharray="3.73 3.73"/>
+    </symbol>
+  </svg>
+
   <main>
     <section id="tuner" class="screen" aria-label="Тюнер">
       <header class="top-bar">
@@ -17,11 +25,7 @@
           <button class="mode" type="button" data-mode="manual">Вручну</button>
         </div>
         <button id="settings-button" class="icon-button" type="button" aria-label="Налаштування">
-          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" aria-hidden="true">
-            <circle cx="12" cy="12" r="3" stroke-width="2"/>
-            <circle cx="12" cy="12" r="7" stroke-width="2"/>
-            <circle cx="12" cy="12" r="9.5" stroke-width="3" stroke-dasharray="3.73 3.73"/>
-          </svg>
+            <svg width="28" height="28" aria-hidden="true"><use href="#gear"/></svg>
         </button>
       </header>
 
@@ -41,20 +45,37 @@
     </section>
 
     <section id="metronome" class="screen" aria-label="Метроном" hidden>
-      <div id="meter-list" class="modes meters" role="group" aria-label="Розмір такту"></div>
+      <header class="top-bar">
+        <div id="meter-list" class="modes meters" role="group" aria-label="Розмір такту"></div>
+        <button id="metronome-settings-button" class="icon-button" type="button" aria-label="Налаштування метронома">
+          <svg width="28" height="28" aria-hidden="true"><use href="#gear"/></svg>
+        </button>
+      </header>
 
       <div class="tempo">
         <div id="beats" class="beats" aria-hidden="true"></div>
         <p class="bpm"><span id="bpm">—</span><span class="bpm-unit">BPM</span></p>
         <div class="bpm-controls">
           <button id="bpm-down" class="bpm-step" type="button" aria-label="Повільніше на 1">−1</button>
-          <input id="bpm-slider" class="bpm-slider" type="range" aria-label="Темп">
+          <input id="bpm-slider" class="slider" type="range" aria-label="Темп">
           <button id="bpm-up" class="bpm-step" type="button" aria-label="Швидше на 1">+1</button>
+        </div>
+        <div class="tap-row">
+          <button id="bpm-half" class="tap-button" type="button" aria-label="Удвічі повільніше">÷2</button>
+          <button id="tap" class="tap-button" type="button">Tap</button>
+          <button id="bpm-double" class="tap-button" type="button" aria-label="Удвічі швидше">×2</button>
         </div>
         <p id="metronome-status" class="status" role="status"></p>
       </div>
 
       <button id="metronome-toggle" class="toggle" type="button">Старт</button>
+
+      <h2 class="presets-title">Пісні</h2>
+      <form id="preset-form" class="preset-form">
+        <input id="preset-title" type="text" maxlength="60" placeholder="Назва пісні" aria-label="Назва пісні" autocomplete="off" required>
+        <button type="submit">Додати</button>
+      </form>
+      <ul id="preset-list" class="presets"></ul>
     </section>
   </main>
 
@@ -68,15 +89,15 @@
       <h1 id="settings-title">Налаштування</h1>
       <button id="settings-close" class="icon-button" type="button" aria-label="Закрити">✕</button>
     </header>
-    <fieldset class="options">
+    <fieldset class="options" data-section="tuner">
       <legend>Візуалізація</legend>
       <div id="visualization-list"></div>
     </fieldset>
-    <fieldset class="options">
+    <fieldset class="options" data-section="tuner">
       <legend>Стрій</legend>
       <div id="tuning-list"></div>
     </fieldset>
-    <fieldset class="options">
+    <fieldset class="options" data-section="tuner">
       <legend>Опорна частота A4</legend>
       <div class="stepper">
         <button id="a4-down" type="button" aria-label="Зменшити на 1 Гц">−</button>
@@ -84,12 +105,20 @@
         <button id="a4-up" type="button" aria-label="Збільшити на 1 Гц">+</button>
       </div>
     </fieldset>
-    <fieldset class="options">
+    <fieldset class="options" data-section="tuner">
       <legend>Сигнали</legend>
       <label class="option">
         <input id="vibration" type="checkbox">
         <span>Вібрація при «Готово»</span>
       </label>
+    </fieldset>
+    <fieldset class="options" data-section="metronome">
+      <legend>Звук</legend>
+      <div id="sound-list"></div>
+    </fieldset>
+    <fieldset class="options" data-section="metronome">
+      <legend>Гучність</legend>
+      <input id="volume" class="slider" type="range" aria-label="Гучність">
     </fieldset>
   </dialog>
 

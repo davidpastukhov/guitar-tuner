@@ -5,17 +5,23 @@ import { saveSettings } from '../settings.js';
 import { createBackgroundAudio } from './background-audio.js';
 import { METERS } from './meters.js';
 import { createMetronomeUi } from './metronome-ui.js';
+import { createPresetsUi } from './presets-ui.js';
 import { createScheduler } from './scheduler.js';
-import * as sound from './sounds/standard.js';
+import { SOUNDS } from './sounds/index.js';
+import { createTapTempo } from './tap-tempo.js';
+import { createWakeLock } from './wake-lock.js';
 
 const DEFAULT_METER = '4/4';
 
 export function createMetronome(settings) {
   let context = null;
+  let volume = null; // спільна гучність: метроном і зразок звуку
   let output = null; // через нього йдуть усі заплановані удари, щоб їх можна було заглушити
+  let sound = null; // модуль вибраного звуку; null, доки не завантажився
   let isPlaying = false;
   let run = 0; // номер запуску: «Стоп» під час старту скасовує його
   let timer = 0;
+  let previewTimer = 0;
   let frameId = 0;
   let upcoming = []; // заплановані удари, які ще не показано
 
@@ -27,31 +33,71 @@ export function createMetronome(settings) {
     },
   });
   const background = createBackgroundAudio({ title: 'Метроном', onPlay: start, onPause: stop });
+  const wakeLock = createWakeLock();
+  const tapTempo = createTapTempo(METRONOME.tap);
   const ui = createMetronomeUi({
     meters: METERS,
     onToggle: () => (isPlaying ? stop() : start()),
-    onBpmChange: setBpm,
+    onBpmChange: changeBpm,
     onBpmCommit: () => saveSettings(settings),
+    onTap(time) {
+      const bpm = tapTempo.tap(time);
+      if (bpm === null) return;
+      changeBpm(bpm);
+      saveSettings(settings);
+    },
     onMeterChange(id) {
+      presets.clearSelection();
       setMeter(id);
       saveSettings(settings);
     },
+    onSettingsOpen: showSettings,
   });
+  const presets = createPresetsUi({
+    getTempo: () => ({ bpm: settings.bpm, meterId: settings.meterId }),
+    onSelect({ bpm, meterId }) {
+      setBpm(bpm);
+      if (meterId !== settings.meterId) setMeter(meterId);
+      saveSettings(settings);
+    },
+    onError: ui.showError,
+  });
+
+  // Перший виклик має бути після дотику: інакше браузер не дозволить звук.
+  async function openContext() {
+    if (!context) {
+      context = new AudioContext({ latencyHint: 'interactive' });
+      volume = context.createGain();
+      volume.gain.value = toGain(settings.volume);
+      volume.connect(context.destination);
+    }
+    await context.resume();
+  }
 
   function openOutput() {
     output = context.createGain();
-    output.connect(context.destination);
+    output.connect(volume);
+  }
+
+  async function applySound(id) {
+    const entry = SOUNDS.find((item) => item.id === id) ?? SOUNDS[0];
+    settings.soundId = entry.id;
+    const module = await entry.load();
+    // Поки файл завантажувався, могли вибрати інший звук.
+    if (settings.soundId === entry.id) sound = module;
   }
 
   async function start() {
     if (isPlaying) return;
     isPlaying = true;
     const current = ++run;
+    clearTimeout(previewTimer);
     ui.setPlaying(true);
     background.start();
+    wakeLock.acquire();
     try {
-      context ??= new AudioContext({ latencyHint: 'interactive' });
-      await context.resume();
+      await openContext();
+      if (!sound) await applySound(settings.soundId);
     } catch (error) {
       console.error(error);
       if (current !== run) return;
@@ -78,6 +124,7 @@ export function createMetronome(settings) {
     output = null;
     context?.suspend();
     background.pause();
+    wakeLock.release();
     ui.setPlaying(false);
   }
 
@@ -111,12 +158,69 @@ export function createMetronome(settings) {
     ui.setBpm(settings.bpm);
   }
 
+  function changeBpm(value) {
+    presets.clearSelection();
+    setBpm(value);
+  }
+
   function setMeter(id) {
     const meter = METERS.find((item) => item.id === id) ?? METERS.find((item) => item.id === DEFAULT_METER);
     settings.meterId = meter.id;
     if (output) dropPlanned(0);
     scheduler.setBeats(meter.beats);
     ui.setMeter(meter);
+  }
+
+  // Вухо сприймає гучність нелінійно, тому квадрат.
+  function toGain(percent) {
+    return (percent / 100) ** 2;
+  }
+
+  // Акцент і звичайна доля, щоб почути вибір. Під час гри зразок не потрібен.
+  async function playSample() {
+    if (isPlaying) return;
+    clearTimeout(previewTimer);
+    try {
+      await openContext();
+    } catch (error) {
+      console.warn('Зразок звуку не зіграно', error);
+      return;
+    }
+    if (isPlaying || !sound) return;
+    const time = context.currentTime + METRONOME.startDelay;
+    sound.play(context, volume, time, { accent: true });
+    sound.play(context, volume, time + METRONOME.sampleGap, { accent: false });
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(() => {
+      if (!isPlaying) context.suspend();
+    }, METRONOME.sampleMs);
+  }
+
+  async function showSettings() {
+    const { openMetronomeSettings } = await import('../settings-ui.js');
+    openMetronomeSettings({
+      settings,
+      sounds: SOUNDS,
+      async onSoundChange(id) {
+        try {
+          await applySound(id);
+        } catch (error) {
+          console.error(error);
+          return;
+        }
+        saveSettings(settings);
+        playSample();
+      },
+      onVolumeChange(percent) {
+        settings.volume = percent;
+        // Плавно, щоб не було тріску.
+        volume?.gain.setTargetAtTime(toGain(percent), context.currentTime, 0.01);
+      },
+      onVolumeCommit() {
+        saveSettings(settings);
+        playSample();
+      },
+    });
   }
 
   // Екран гасне або застосунок згорнуто: ритм має тривати.
@@ -127,6 +231,7 @@ export function createMetronome(settings) {
       tick();
       return;
     }
+    wakeLock.acquire();
     // Система могла призупинити звук, наприклад, через дзвінок.
     context.resume().catch(() => {});
     dropPlanned(METRONOME.lookahead);
@@ -136,6 +241,8 @@ export function createMetronome(settings) {
   setBpm(settings.bpm);
   setMeter(settings.meterId);
   ui.setPlaying(false);
+  // Якщо не вийде, «Старт» спробує ще раз.
+  applySound(settings.soundId).catch((error) => console.error(error));
 
   return {
     /** Перехід на іншу вкладку: клацання заважало б тюнеру. */

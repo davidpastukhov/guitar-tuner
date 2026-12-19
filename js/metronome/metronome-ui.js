@@ -2,11 +2,16 @@
 
 import { METRONOME } from '../config.js';
 
-export function createMetronomeUi({ meters, onToggle, onBpmChange, onBpmCommit, onMeterChange }) {
+export function createMetronomeUi({
+  meters, onToggle, onBpmChange, onBpmCommit, onTap, onMeterChange, onSettingsOpen,
+}) {
   const meterList = document.getElementById('meter-list');
   const beatList = document.getElementById('beats');
   const bpmValue = document.getElementById('bpm');
   const slider = document.getElementById('bpm-slider');
+  const half = document.getElementById('bpm-half');
+  const double = document.getElementById('bpm-double');
+  const tap = document.getElementById('tap');
   const toggle = document.getElementById('metronome-toggle');
   const status = document.getElementById('metronome-status');
 
@@ -72,12 +77,28 @@ export function createMetronomeUi({ meters, onToggle, onBpmChange, onBpmCommit, 
   slider.addEventListener('input', () => onBpmChange(Number(slider.value)));
   slider.addEventListener('change', onBpmCommit);
   toggle.addEventListener('click', onToggle);
+  document.getElementById('metronome-settings-button').addEventListener('click', onSettingsOpen);
+
+  for (const [button, factor] of [[half, 0.5], [double, 2]]) {
+    button.addEventListener('click', () => {
+      onBpmChange(Math.round(bpm * factor));
+      onBpmCommit();
+    });
+  }
+
+  // pointerdown точніший за click: той спрацьовує, коли палець уже піднято.
+  tap.addEventListener('pointerdown', (event) => onTap(event.timeStamp));
+  tap.addEventListener('click', (event) => {
+    if (event.detail === 0) onTap(event.timeStamp); // клавіатура
+  });
 
   return {
     setBpm(value) {
       bpm = value;
       bpmValue.textContent = value;
       slider.value = value;
+      half.disabled = Math.round(value / 2) < METRONOME.bpm.min;
+      double.disabled = value * 2 > METRONOME.bpm.max;
     },
 
     setMeter({ id, beats }) {

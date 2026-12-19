@@ -180,7 +180,7 @@
     try {
       const initial = {
         mode: 'auto', tuningId: 'standard', visualizationId: 'wave', a4: A4.default, vibration: true,
-        bpm: METRONOME.bpm.default, meterId: '4/4',
+        bpm: METRONOME.bpm.default, meterId: '4/4', soundId: 'standard', volume: METRONOME.volume.default,
       };
       const defaults = JSON.stringify(initial);
       for (const [name, value] of [
@@ -188,13 +188,14 @@
         ['A4 замале', '{"a4":429}'], ['A4 завелике', '{"a4":451}'], ['A4 — рядок', '{"a4":"440"}'],
         ['некоректна вібрація', '{"vibration":"так"}'],
         ['BPM замале', '{"bpm":29}'], ['BPM завелике', '{"bpm":251}'], ['BPM дробове', '{"bpm":100.5}'],
+        ['гучність завелика', '{"volume":101}'],
       ]) {
         localStorage.setItem(STORAGE_KEY, value);
         const loaded = JSON.stringify(loadSettings());
         report(`Налаштування: ${name}`, loaded === defaults, loaded);
       }
       const old = { mode: 'manual', tuningId: 'open-g' };
-      const changed = { ...old, visualizationId: 'bar', a4: A4.min, vibration: false, bpm: 72, meterId: '6/8' };
+      const changed = { ...old, visualizationId: 'bar', a4: A4.min, vibration: false, bpm: 72, meterId: '6/8', soundId: 'glass', volume: 40 };
       for (const [name, value, expected] of [
         ['збереження', changed, changed], ['старий формат', old, { ...initial, ...old }],
       ]) {

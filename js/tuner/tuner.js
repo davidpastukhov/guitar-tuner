@@ -89,8 +89,8 @@ export function createTuner(settings) {
   }
 
   async function showSettings() {
-    const { openSettings } = await import('../settings-ui.js');
-    openSettings({
+    const { openTunerSettings } = await import('../settings-ui.js');
+    openTunerSettings({
       settings,
       onVisualizationChange(id) {
         applyVisualization(id);

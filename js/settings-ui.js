@@ -1,6 +1,6 @@
 // Екран налаштувань. Завантажується при першому натисканні шестерні.
 
-import { A4 } from './config.js';
+import { A4, METRONOME } from './config.js';
 import { TUNINGS } from './tuner/tunings.js';
 import { VISUALIZATIONS } from './tuner/visualizations/index.js';
 
@@ -11,6 +11,9 @@ const a4Value = document.getElementById('a4-value');
 const a4Down = document.getElementById('a4-down');
 const a4Up = document.getElementById('a4-up');
 const vibration = document.getElementById('vibration');
+const soundList = document.getElementById('sound-list');
+const volume = document.getElementById('volume');
+const sections = [...dialog.querySelectorAll('[data-section]')];
 
 document.getElementById('settings-close').addEventListener('click', () => dialog.close());
 
@@ -60,8 +63,14 @@ function showA4(initial, onChange) {
   render();
 }
 
+// Екран спільний, але показує лише розділи поточної вкладки.
+function show(section) {
+  for (const element of sections) element.hidden = element.dataset.section !== section;
+  if (!dialog.open) dialog.showModal();
+}
+
 /** settings — поточні значення; on…Change викликаються одразу після кожної зміни. */
-export function openSettings({
+export function openTunerSettings({
   settings, onVisualizationChange, onTuningChange, onA4Change, onVibrationChange,
 }) {
   showChoices(visualizationList, 'visualization', VISUALIZATIONS, settings.visualizationId, onVisualizationChange);
@@ -69,5 +78,18 @@ export function openSettings({
   showA4(settings.a4, onA4Change);
   vibration.checked = settings.vibration;
   vibration.onchange = () => onVibrationChange(vibration.checked);
-  if (!dialog.open) dialog.showModal();
+  show('tuner');
+}
+
+/** sounds передає метроном, щоб тюнер не завантажував його файлів. */
+export function openMetronomeSettings({
+  settings, sounds, onSoundChange, onVolumeChange, onVolumeCommit,
+}) {
+  showChoices(soundList, 'sound', sounds, settings.soundId, onSoundChange);
+  volume.min = METRONOME.volume.min;
+  volume.max = METRONOME.volume.max;
+  volume.value = settings.volume;
+  volume.oninput = () => onVolumeChange(Number(volume.value));
+  volume.onchange = onVolumeCommit;
+  show('metronome');
 }
