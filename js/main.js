@@ -43,3 +43,20 @@ async function loadMetronome() {
 }
 
 tuner.start();
+
+// Офлайн-робота. Після запуску тюнера, щоб не гальмувати старт.
+async function setUpOffline() {
+  if (!('serviceWorker' in navigator)) return;
+  // Під час розробки кеш заважав би бачити зміни, тому на localhost він лише з ?sw.
+  const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname);
+  if (isLocal && !new URLSearchParams(location.search).has('sw')) {
+    const registration = await navigator.serviceWorker.getRegistration();
+    await registration?.unregister();
+    return;
+  }
+  await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
+}
+
+window.addEventListener('load', () => {
+  setUpOffline().catch((error) => console.warn('Офлайн-режим недоступний', error));
+});

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Перевірка PWA</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./tests.css">
+</head>
+<body>
+  <h1>Перевірка PWA</h1>
+  <p id="summary">Виконуються…</p>
+  <table>
+    <thead><tr><th>Тест</th><th>Результат</th><th></th></tr></thead>
+    <tbody id="results"></tbody>
+  </table>
+
+  <script type="module">
+    import { report, showSummary } from './report.js';
+
+    const ROOT = new URL('../', location.href);
+    const toPath = (url) => `./${url.href.slice(ROOT.href.length)}`;
+
+    async function load(path) {
+      const response = await fetch(new URL(path, ROOT), { cache: 'no-store' });
+      if (!response.ok) throw new Error(`${path}: ${response.status}`);
+      return response;
+    }
+
+    // Усі файли, на які посилаються сторінка, маніфест і модулі.
+    async function findFiles(manifest) {
+      const found = new Set(['./index.html']);
+      const page = new DOMParser().parseFromString(await (await load('./index.html')).text(), 'text/html');
+      const queue = [...page.querySelectorAll('link[href], script[src]')]
+        .map((element) => element.getAttribute('href') ?? element.getAttribute('src'));
+      queue.push(...manifest.icons.map(({ src }) => src));
+      while (queue.length) {
+        const path = queue.pop();
+        if (found.has(path)) continue;
+        found.add(path);
+        if (!path.endsWith('.js')) continue;
+        const code = await (await load(path)).text();
+        for (const [, target] of code.matchAll(/(?:from\s+|import\()'(\.[^']+)'/g)) {
+          queue.push(toPath(new URL(target, new URL(path, ROOT))));
+        }
+      }
+      return found;
+    }
+
+    // Закінчення рядків на комп'ютері та в GitHub різні, тому для тексту їх вирівнюємо.
+    async function hashFiles(paths) {
+      const parts = [];
+      for (const path of [...paths].sort()) {
+        const response = await load(path);
+        const content = path.endsWith('.png')
+          ? await response.arrayBuffer()
+          : (await response.text()).replaceAll('\r\n', '\n');
+        parts.push(path, content);
+      }
+      const hash = await crypto.subtle.digest('SHA-256', await new Blob(parts).arrayBuffer());
+      return [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, '0')).join('').slice(0, 12);
+    }
+
+    async function imageSize(path) {
+      const image = new Image();
+      image.src = new URL(path, ROOT);
+      await image.decode();
+      return `${image.naturalWidth}x${image.naturalHeight}`;
+    }
+
+    try {
+      const manifest = await (await load('./manifest.json')).json();
+      report('Маніфест: назва, старт, вигляд', manifest.short_name === 'Тюнер'
+        && manifest.start_url === './' && manifest.display === 'standalone', manifest.name);
+      report('Маніфест: є maskable-іконка', manifest.icons.some(({ purpose }) => purpose === 'maskable'),
+        `${manifest.icons.length} іконки`);
+      for (const { src, sizes } of manifest.icons) {
+        const actual = await imageSize(src);
+        report(`Розмір ${src}`, actual === sizes, actual);
+      }
+
+      const worker = await (await load('./sw.js')).text();
+      const [, list] = /const FILES = \[(.*?)\];/s.exec(worker);
+      const cached = new Set([...list.matchAll(/'([^']+)'/g)].map(([, path]) => path));
+      const used = await findFiles(manifest);
+      const missing = [...used].filter((path) => !cached.has(path));
+      const extra = [...cached].filter((path) => !used.has(path));
+      report('sw.js: список файлів повний', missing.length === 0, missing.join(', ') || `${cached.size} файлів`);
+      report('sw.js: немає зайвих файлів', extra.length === 0, extra.join(', ') || 'немає');
+
+      const [, version] = /const VERSION = '([^']*)'/.exec(worker);
+      const expected = await hashFiles(used);
+      report('sw.js: версія актуальна', version === expected,
+        version === expected ? version : `впиши в sw.js: const VERSION = '${expected}';`);
+    } catch (error) {
+      report('Виконання тестів', false, String(error));
+    }
+    showSummary();
+  </script>
+</body>
+</html>
