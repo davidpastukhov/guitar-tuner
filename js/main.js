@@ -9,7 +9,7 @@ import { centsBetween, nearestIndex, noteFrequency } from './tuner/notes.js';
 import { createMedianFilter, detectPitch } from './tuner/pitch.js';
 import { createTunerUi } from './tuner/tuner-ui.js';
 import { TUNINGS } from './tuner/tunings.js';
-import * as visualization from './tuner/visualizations/wave.js';
+import { VISUALIZATIONS } from './tuner/visualizations/index.js';
 
 const SILENCE = { note: null, cents: null, color: null };
 
@@ -30,18 +30,41 @@ const ui = createTunerUi({
 
 let frameId = 0;
 let lastPitchTime = -Infinity;
+let visualization = null; // модуль поточної візуалізації; null, доки не завантажився
+let visualizationRequest = 0;
 let reading = SILENCE; // що зараз показує візуалізація
 let notes = []; // назви нот поточного строю
 let targets = []; // частоти струн поточного строю, Гц
 let stringIndex = 0; // вибрана вручну або остання визначена струна; 0 — 6-та
 
-function applyTuning(tuning) {
+// Також перераховує частоти після зміни A4.
+function applyTuning(id) {
+  const tuning = TUNINGS.find((item) => item.id === id) ?? TUNINGS[0];
   settings.tuningId = tuning.id;
   notes = tuning.notes;
-  targets = tuning.notes.map((note) => noteFrequency(note, TUNING.a4));
+  targets = tuning.notes.map((note) => noteFrequency(note, settings.a4));
   ui.setStrings(tuning.notes);
   forgetPitch();
   clearVisualization();
+}
+
+async function applyVisualization(id) {
+  const entry = VISUALIZATIONS.find((item) => item.id === id) ?? VISUALIZATIONS[0];
+  settings.visualizationId = entry.id;
+  const request = ++visualizationRequest;
+  let module;
+  try {
+    module = await entry.load();
+  } catch (error) {
+    console.error(error);
+    return;
+  }
+  // Поки файл завантажувався, могли вибрати іншу візуалізацію.
+  if (request !== visualizationRequest) return;
+  visualization?.destroy();
+  visualization = module;
+  visualization.init(canvas);
+  ui.setCentsVisible(!visualization.showsCents);
 }
 
 function changeMode(mode) {
@@ -60,16 +83,29 @@ function forgetPitch() {
 }
 
 function clearVisualization() {
-  visualization.destroy();
-  visualization.init(canvas);
+  visualization?.destroy();
+  visualization?.init(canvas);
 }
 
 async function showSettings() {
   const { openSettings } = await import('./settings-ui.js');
   openSettings({
-    tuningId: settings.tuningId,
-    onTuningChange(tuning) {
-      applyTuning(tuning);
+    settings,
+    onVisualizationChange(id) {
+      applyVisualization(id);
+      saveSettings(settings);
+    },
+    onTuningChange(id) {
+      applyTuning(id);
+      saveSettings(settings);
+    },
+    onA4Change(a4) {
+      settings.a4 = a4;
+      applyTuning(settings.tuningId);
+      saveSettings(settings);
+    },
+    onVibrationChange(enabled) {
+      settings.vibration = enabled;
       saveSettings(settings);
     },
   });
@@ -98,7 +134,7 @@ function update(now) {
 
   if (input.state !== 'running') {
     forgetPitch();
-    visualization.update(reading);
+    visualization?.update(reading);
     ui.showMicOff();
     return;
   }
@@ -113,7 +149,7 @@ function update(now) {
     ui.showSilence();
   }
   // Щокадру, навіть без нового значення: стрічка має текти рівномірно.
-  visualization.update(reading);
+  visualization?.update(reading);
 }
 
 function showPitch(frequency, now) {
@@ -130,7 +166,7 @@ function showPitch(frequency, now) {
   if (justHeld) {
     ui.markReady(stringIndex);
     // Chrome дозволяє вібрацію лише після першого дотику до сторінки.
-    navigator.vibrate?.(TUNING.readyVibrationMs);
+    if (settings.vibration) navigator.vibrate?.(TUNING.readyVibrationMs);
   }
   reading = { note: notes[stringIndex], cents, color };
   ui.showPitch({ index: stringIndex, cents, frequency, color, isFar, isReady: isHeld });
@@ -141,7 +177,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && input.state !== 'running') startListening();
 });
 
-ui.setCentsVisible(!visualization.showsCents);
-applyTuning(TUNINGS.find(({ id }) => id === settings.tuningId) ?? TUNINGS[0]);
+applyTuning(settings.tuningId);
 ui.setMode(settings.mode, stringIndex);
+applyVisualization(settings.visualizationId);
 startListening();

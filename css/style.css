@@ -212,10 +212,18 @@ button {
   height: 100dvh;
   max-height: none;
   margin: 0;
-  padding: max(16px, env(safe-area-inset-top)) max(16px, calc(50% - 264px)) 24px;
+  padding: 0 max(16px, calc(50% - 264px)) 24px;
   border: 0;
   background: var(--bg);
   color: var(--text);
+}
+
+.settings .top-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: max(16px, env(safe-area-inset-top)) 0 8px;
+  background: var(--bg);
 }
 
 .settings h1 {
@@ -238,17 +246,16 @@ button {
   min-height: 64px;
   margin-bottom: 8px;
   padding: 10px 16px;
-  display: grid;
-  grid-template-columns: auto 1fr;
+  display: flex;
   align-items: center;
-  column-gap: 16px;
+  gap: 16px;
   border-radius: 14px;
   background: var(--surface);
   cursor: pointer;
 }
 
 .option input {
-  grid-row: span 2;
+  flex: none;
   width: 22px;
   height: 22px;
   margin: 0;
@@ -256,6 +263,62 @@ button {
 }
 
 .option-notes {
+  display: block;
   font-size: 15px;
   color: var(--text-dim);
+}
+
+.stepper {
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 14px;
+  background: var(--surface);
+  font-size: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.stepper button {
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 28px;
+}
+
+.stepper button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* Візуалізація «Мінімал»: велика нота, центи й колір усього екрана. */
+body.is-minimal {
+  background: color-mix(in srgb, var(--tint, var(--bg)) var(--tint-share), var(--bg));
+  transition: background-color 0.15s;
+}
+
+.is-minimal .visualization,
+.is-minimal .frequency {
+  display: none;
+}
+
+.is-minimal .reading {
+  flex: 1;
+  justify-content: center;
+}
+
+.is-minimal .note {
+  font-size: clamp(150px, 50vw, 260px);
+}
+
+.is-minimal .values dd {
+  font-size: 72px;
+}
+
+/* На кольоровому фоні весь текст світлий. */
+.is-minimal :is(.note, .note sub, .values dt, .status, .icon-button) {
+  color: var(--text);
 }

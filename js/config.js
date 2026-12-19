@@ -23,9 +23,10 @@ export const SMOOTHING = {
   holdMs: 250,
 };
 
+// Опорна частота A4, Гц. Від неї обчислюються всі ноти.
+export const A4 = { default: 440, min: 430, max: 450, step: 1 };
+
 export const TUNING = {
-  // Опорна частота A4, Гц. Від неї обчислюються всі ноти.
-  a4: 440,
   // Режим «Вручну»: більше відхилення (у центах) означає, що грає інша струна.
   wrongStringCents: 300,
   // Межа зеленої зони: до неї струна вважається настроєною.
@@ -48,23 +49,57 @@ export const COLORS = {
     { cents: 12, color: YELLOW },
     { cents: 18, color: RED },
   ],
+  inTune: `rgb(${GREEN.join(', ')})`,
   inTuneZone: 'rgba(74, 222, 128, 0.16)',
   zeroLine: 'rgba(242, 244, 245, 0.45)',
+  // Смуга або дуга шкали та її підписи.
+  track: 'rgba(242, 244, 245, 0.16)',
+  scale: '#9aa4ab',
+};
+
+// Спільне для всіх візуалізацій.
+export const VISUAL = {
+  // Край осі, центи: від −50 до +50.
+  rangeCents: 50,
+  // Згладжування руху, мс: що більше, то плавніше, але з більшою затримкою.
+  smoothingMs: 50,
+  // Довша пауза між кадрами (застосунок був у фоні) починає рух заново.
+  maxGapMs: 500,
 };
 
 export const WAVE = {
   // Скільки секунд історії видно на екрані.
   historySeconds: 12,
-  // Край горизонтальної осі, центи: від −50 до +50.
-  rangeCents: 50,
-  // Згладжування лінії, мс: що більше, то плавніше, але з більшою затримкою.
-  smoothingMs: 50,
   // Не частіше ніж раз на стільки мс додаємо точку в історію.
   pointMs: 30,
-  // Довша пауза між кадрами (застосунок був у фоні) розриває лінію.
-  maxGapMs: 500,
   // Розміри в CSS-пікселях.
   lineWidth: 4,
   dotRadius: 9,
   labelSize: 30,
+};
+
+export const NEEDLE = {
+  // Нахил стрілки на краю шкали, градуси від вертикалі.
+  maxAngleDegrees: 55,
+  tickCents: 10,
+  // Розміри в CSS-пікселях.
+  arcWidth: 12,
+  tickLength: 10,
+  needleWidth: 6,
+  hubRadius: 12,
+  labelSize: 16,
+};
+
+export const BAR = {
+  // Розміри в CSS-пікселях.
+  margin: 20,
+  trackHeight: 28,
+  sliderWidth: 14,
+  sliderHeight: 84,
+  labelSize: 16,
+};
+
+export const MINIMAL = {
+  // Частка кольору відхилення у фоні; решта — звичайний темний фон.
+  tintPercent: 35,
 };

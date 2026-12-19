@@ -1,56 +1,45 @@
 // «Хвиля»: вертикальна стрічка кардіографа. Центи — по горизонталі, час тече знизу вгору.
 
-import { COLORS, TUNING, WAVE } from '../../config.js';
+import { COLORS, TUNING, VISUAL, WAVE } from '../../config.js';
 import { formatCents } from '../notes.js';
+import { centsToPosition, createCanvasView } from './canvas-view.js';
+import { createCentsSmoother } from './smoothing.js';
 
 /** Візуалізація сама показує центи, тому велике число під нотою зайве. */
 export const showsCents = true;
 
 const HISTORY_MS = WAVE.historySeconds * 1000;
 
-let canvas = null;
-let context = null;
-let observer = null;
-let width = 0;
-let height = 0;
+let view = null;
+let smoother = null;
 let segments = []; // неперервні лінії: масиви точок { time, cents, color }
-let head = null; // поточне значення: { time, cents, color, note, label }
-let lastUpdate = 0;
+let head = null; // поточне значення: { time, cents, color, label }
 
-export function init(element) {
-  canvas = element;
-  context = canvas.getContext('2d');
-  observer = new ResizeObserver(resize);
-  observer.observe(canvas);
-  resize();
+export function init(canvas) {
+  smoother = createCentsSmoother(VISUAL);
+  view = createCanvasView(canvas, () => draw(performance.now()));
+  draw(performance.now());
 }
 
-/** Викликається щокадру. cents = null — тиша: стрічка тече далі без нової лінії. */
+/** Під час тиші стрічка тече далі без нової лінії. */
 export function update({ note, cents, color }) {
   const now = performance.now();
-  if (cents === null) head = null;
-  else addValue(note, cents, color, now);
-  lastUpdate = now;
+  const smoothed = smoother.push(note, cents, now);
+  if (smoothed) addValue(smoothed, formatCents(cents), color, now);
+  else head = null;
   dropOldPoints(now);
   draw(now);
 }
 
 export function destroy() {
-  observer?.disconnect();
-  context?.clearRect(0, 0, width, height);
-  canvas = context = observer = head = null;
+  view?.destroy();
+  view = smoother = head = null;
   segments = [];
 }
 
-function addValue(note, cents, color, now) {
-  const elapsed = now - lastUpdate;
+function addValue({ cents, isContinuous }, label, color, now) {
+  head = { time: now, cents, color, label };
   // Інша струна або пауза у фоні: з'єднувати такі значення лінією немає сенсу.
-  const isContinuous = head?.note === note && elapsed < WAVE.maxGapMs;
-  const smoothed = isContinuous
-    ? head.cents + (cents - head.cents) * (1 - Math.exp(-elapsed / WAVE.smoothingMs))
-    : cents;
-  head = { time: now, cents: smoothed, color, note, label: formatCents(cents) };
-
   if (!isContinuous) segments.push([]);
   const points = segments[segments.length - 1];
   const last = points[points.length - 1];
@@ -66,28 +55,17 @@ function dropOldPoints(now) {
   segments = segments.filter((points) => points[points.length - 1].time >= oldest);
 }
 
-function resize() {
-  const ratio = window.devicePixelRatio || 1;
-  width = canvas.clientWidth;
-  height = canvas.clientHeight;
-  canvas.width = Math.round(width * ratio);
-  canvas.height = Math.round(height * ratio);
-  context.setTransform(ratio, 0, 0, ratio, 0, 0);
-  draw(performance.now());
-}
-
 function toX(cents) {
-  const limited = Math.max(-WAVE.rangeCents, Math.min(WAVE.rangeCents, cents));
-  return width / 2 + (limited / WAVE.rangeCents) * (width / 2 - WAVE.dotRadius);
+  return view.width / 2 + centsToPosition(cents) * (view.width / 2 - WAVE.dotRadius);
 }
 
 function toY(time, now) {
-  const bottom = height - WAVE.labelSize;
+  const bottom = view.height - WAVE.labelSize;
   return bottom * (1 - (now - time) / HISTORY_MS);
 }
 
 function draw(now) {
-  context.clearRect(0, 0, width, height);
+  view.clear();
   drawGrid();
   segments.forEach((points, i) => {
     const isCurrent = head && i === segments.length - 1;
@@ -97,6 +75,7 @@ function draw(now) {
 }
 
 function drawGrid() {
+  const { context, width, height } = view;
   const left = toX(-TUNING.inTuneCents);
   context.fillStyle = COLORS.inTuneZone;
   context.fillRect(left, 0, toX(TUNING.inTuneCents) - left, height);
@@ -113,6 +92,7 @@ function drawGrid() {
 }
 
 function drawLine(points, now) {
+  const { context } = view;
   context.lineWidth = WAVE.lineWidth;
   context.lineCap = context.lineJoin = 'round';
   let i = 1;
@@ -130,6 +110,7 @@ function drawLine(points, now) {
 }
 
 function drawHead(now) {
+  const { context, width } = view;
   const x = toX(head.cents);
   const y = toY(head.time, now);
   context.fillStyle = head.color;

@@ -27,8 +27,8 @@
     <section id="reading" class="reading">
       <p class="note"><span id="note-name">—</span><sub id="note-octave"></sub></p>
       <dl class="values">
-        <div><dt>центи</dt><dd id="cents">—</dd></div>
-        <div><dt>Гц</dt><dd id="frequency">—</dd></div>
+        <div hidden><dt>центи</dt><dd id="cents">—</dd></div>
+        <div class="frequency"><dt>Гц</dt><dd id="frequency">—</dd></div>
       </dl>
       <p id="status" class="status" role="status"></p>
       <button id="mic-button" class="mic-button" type="button" hidden>Увімкнути мікрофон</button>
@@ -45,8 +45,27 @@
       <button id="settings-close" class="icon-button" type="button" aria-label="Закрити">✕</button>
     </header>
     <fieldset class="options">
+      <legend>Візуалізація</legend>
+      <div id="visualization-list"></div>
+    </fieldset>
+    <fieldset class="options">
       <legend>Стрій</legend>
       <div id="tuning-list"></div>
+    </fieldset>
+    <fieldset class="options">
+      <legend>Опорна частота A4</legend>
+      <div class="stepper">
+        <button id="a4-down" type="button" aria-label="Зменшити на 1 Гц">−</button>
+        <output id="a4-value"></output>
+        <button id="a4-up" type="button" aria-label="Збільшити на 1 Гц">+</button>
+      </div>
+    </fieldset>
+    <fieldset class="options">
+      <legend>Сигнали</legend>
+      <label class="option">
+        <input id="vibration" type="checkbox">
+        <span>Вібрація при «Готово»</span>
+      </label>
     </fieldset>
   </dialog>
 

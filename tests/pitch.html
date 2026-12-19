@@ -32,13 +32,15 @@
   </table>
 
   <script type="module">
-    import { COLORS, PITCH, TUNING } from '../js/config.js';
+    import { A4, COLORS, PITCH, VISUAL } from '../js/config.js';
     import { loadSettings, saveSettings, STORAGE_KEY } from '../js/settings.js';
     import { centsToColor } from '../js/tuner/color.js';
     import { createHoldDetector } from '../js/tuner/hold.js';
     import { centsBetween, formatCents, nearestIndex, noteFrequency, parseNote } from '../js/tuner/notes.js';
     import { createMedianFilter, detectPitch } from '../js/tuner/pitch.js';
     import { TUNINGS } from '../js/tuner/tunings.js';
+    import { VISUALIZATIONS } from '../js/tuner/visualizations/index.js';
+    import { createCentsSmoother } from '../js/tuner/visualizations/smoothing.js';
 
     const SIZE = 4096;
     const MAX_CENTS = 1;
@@ -139,7 +141,7 @@
 
     report('id строїв унікальні', new Set(TUNINGS.map(({ id }) => id)).size === TUNINGS.length, `строїв: ${TUNINGS.length}`);
     for (const { name, notes } of TUNINGS) {
-      const targets = notes.map((note) => noteFrequency(note, TUNING.a4));
+      const targets = notes.map((note) => noteFrequency(note, A4.default));
       const rising = targets.every((target, i) => i === 0 || target > targets[i - 1]);
       report(`${name}: 6 струн за зростанням`, notes.length === 6 && rising, notes.join(' '));
       const found = targets.every((target, i) => [-40, 0, 40].every(
@@ -170,18 +172,52 @@
       report(`«Готово»: ${name}`, events === expected, events);
     }
 
+    // Згладжування й візуалізації
+    const smoother = createCentsSmoother(VISUAL);
+    const first = smoother.push('A2', -40, 0);
+    report('Згладжування: перше значення без змін', first.cents === -40 && !first.isContinuous, String(first.cents));
+    const second = smoother.push('A2', 0, VISUAL.smoothingMs);
+    expectNear('Згладжування: крок за smoothingMs', second.cents, -40 / Math.E, 1e-9);
+    const other = smoother.push('D3', 20, 100);
+    report('Згладжування: інша нота — спочатку', other.cents === 20 && !other.isContinuous, String(other.cents));
+    const late = smoother.push('D3', 0, 100 + VISUAL.maxGapMs);
+    report('Згладжування: довга пауза — спочатку', late.cents === 0 && !late.isContinuous, String(late.cents));
+    const silence = smoother.push(null, null, 700);
+    const resumed = smoother.push('D3', 9, 710);
+    report('Згладжування: тиша — спочатку', silence === null && !resumed.isContinuous, String(resumed.cents));
+
+    const ids = VISUALIZATIONS.map(({ id }) => id);
+    report('Візуалізації: унікальні id', new Set(ids).size === ids.length, ids.join(', '));
+    for (const { name, load } of VISUALIZATIONS) {
+      const module = await load();
+      const isComplete = ['init', 'update', 'destroy'].every((key) => typeof module[key] === 'function')
+        && typeof module.showsCents === 'boolean';
+      report(`Візуалізація «${name}»: інтерфейс`, isComplete, `showsCents: ${module.showsCents}`);
+    }
+
     // Налаштування. Справжні значення користувача відновлюємо після тестів.
     const savedSettings = localStorage.getItem(STORAGE_KEY);
     try {
-      const defaults = '{"mode":"auto","tuningId":"standard"}';
-      for (const [name, value] of [['порожні', ''], ['пошкоджені', '{oops'], ['невідомий режим', '{"mode":"x"}']]) {
+      const initial = { mode: 'auto', tuningId: 'standard', visualizationId: 'wave', a4: A4.default, vibration: true };
+      const defaults = JSON.stringify(initial);
+      for (const [name, value] of [
+        ['порожні', ''], ['пошкоджені', '{oops'], ['невідомий режим', '{"mode":"x"}'],
+        ['A4 замале', '{"a4":429}'], ['A4 завелике', '{"a4":451}'], ['A4 — рядок', '{"a4":"440"}'],
+        ['некоректна вібрація', '{"vibration":"так"}'],
+      ]) {
         localStorage.setItem(STORAGE_KEY, value);
         const loaded = JSON.stringify(loadSettings());
         report(`Налаштування: ${name}`, loaded === defaults, loaded);
       }
-      saveSettings({ mode: 'manual', tuningId: 'open-g' });
-      const loaded = JSON.stringify(loadSettings());
-      report('Налаштування: збереження', loaded === '{"mode":"manual","tuningId":"open-g"}', loaded);
+      const old = { mode: 'manual', tuningId: 'open-g' };
+      const changed = { ...old, visualizationId: 'bar', a4: A4.min, vibration: false };
+      for (const [name, value, expected] of [
+        ['збереження', changed, changed], ['старий формат', old, { ...initial, ...old }],
+      ]) {
+        saveSettings(value);
+        const loaded = JSON.stringify(loadSettings());
+        report(`Налаштування: ${name}`, loaded === JSON.stringify(expected), loaded);
+      }
     } finally {
       if (savedSettings === null) localStorage.removeItem(STORAGE_KEY);
       else localStorage.setItem(STORAGE_KEY, savedSettings);
