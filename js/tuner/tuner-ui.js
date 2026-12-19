@@ -1,6 +1,7 @@
 // Екран тюнера: нота, центи, частота, стан, режим і кнопки струн.
 
-import { parseNote } from './notes.js';
+import { TUNING } from '../config.js';
+import { formatCents, parseNote } from './notes.js';
 
 const ERROR_TEXT = {
   NotAllowedError: 'Немає доступу до мікрофона. Дозволь його в налаштуваннях сайту.',
@@ -17,13 +18,15 @@ const formatter = new Intl.NumberFormat('uk-UA', {
   useGrouping: false,
 });
 
-function formatCents(cents) {
-  const rounded = Math.round(cents);
-  if (rounded === 0) return '0';
-  return `${rounded > 0 ? '+' : '−'}${Math.abs(rounded)}`;
+function hintFor({ cents, isFar, isReady }) {
+  if (isFar) return 'Схоже, це інша струна';
+  if (isReady) return 'Готово';
+  if (Math.abs(cents) <= TUNING.inTuneCents) return '';
+  return cents < 0 ? '↑ Вище' : '↓ Нижче';
 }
 
 export function createTunerUi({ onMicRequest, onModeChange, onStringSelect, onSettingsOpen }) {
+  const reading = document.getElementById('reading');
   const noteName = document.getElementById('note-name');
   const noteOctave = document.getElementById('note-octave');
   const cents = document.getElementById('cents');
@@ -38,6 +41,7 @@ export function createTunerUi({ onMicRequest, onModeChange, onStringSelect, onSe
   let selectedIndex = null; // вибрана вручну струна; null — режим «Авто»
   let message = '';
   let needsButton = false;
+  let color = ''; // колір відхилення; порожній — звичайний колір тексту
 
   micButton.addEventListener('click', onMicRequest);
   document.getElementById('settings-button').addEventListener('click', onSettingsOpen);
@@ -62,6 +66,9 @@ export function createTunerUi({ onMicRequest, onModeChange, onStringSelect, onSe
     setText(cents, centsText);
     setText(frequency, frequencyText);
     setText(status, message);
+    if (reading.style.getPropertyValue('--deviation') !== color) {
+      reading.style.setProperty('--deviation', color);
+    }
     if (micButton.hidden === needsButton) micButton.hidden = !needsButton;
     stringButtons.forEach((button, i) => setPressed(button, i === index));
   }
@@ -69,6 +76,7 @@ export function createTunerUi({ onMicRequest, onModeChange, onStringSelect, onSe
   function renderIdle(newMessage, newNeedsButton = false) {
     message = newMessage;
     needsButton = newNeedsButton;
+    color = '';
     render(selectedIndex, EMPTY, EMPTY);
   }
 
@@ -109,10 +117,25 @@ export function createTunerUi({ onMicRequest, onModeChange, onStringSelect, onSe
       renderIdle(message, needsButton);
     },
 
-    showPitch({ index, cents: deviation, frequency: hertz, isFar }) {
-      message = isFar ? 'Схоже, це інша струна' : '';
+    /** Ховає велике число центів, якщо його вже показує візуалізація. */
+    setCentsVisible(visible) {
+      cents.parentElement.hidden = !visible;
+    },
+
+    /** pitch — { index, cents, frequency, color, isFar, isReady }. */
+    showPitch(pitch) {
+      message = hintFor(pitch);
       needsButton = false;
-      render(index, formatCents(deviation), formatter.format(hertz));
+      color = pitch.color;
+      render(pitch.index, formatCents(pitch.cents), formatter.format(pitch.frequency));
+    },
+
+    /** Позначка «✓» на кнопці струни. Зникає зі зміною строю. */
+    markReady(index) {
+      const button = stringButtons[index];
+      if (button.classList.contains('is-ready')) return;
+      button.classList.add('is-ready');
+      button.setAttribute('aria-label', `${button.getAttribute('aria-label')}, готово`);
     },
 
     showSilence: () => renderIdle('Зіграй струну'),

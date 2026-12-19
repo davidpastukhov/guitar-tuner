@@ -25,6 +25,13 @@ export function centsBetween(frequency, target) {
   return 1200 * Math.log2(frequency / target);
 }
 
+/** Цілі центи зі знаком: «−12», «0», «+3». */
+export function formatCents(cents) {
+  const rounded = Math.round(cents);
+  if (rounded === 0) return '0';
+  return `${rounded > 0 ? '+' : '−'}${Math.abs(rounded)}`;
+}
+
 /** Індекс найближчої за висотою цілі. */
 export function nearestIndex(frequency, targets) {
   const distances = targets.map((target) => Math.abs(centsBetween(frequency, target)));

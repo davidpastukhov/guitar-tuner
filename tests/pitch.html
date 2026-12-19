@@ -21,6 +21,8 @@
   <h2>Генератор тону</h2>
   <p>Відкрий тюнер в окремому вікні поруч і ввімкни тон. Низькі частоти динаміки ноутбука відтворюють погано.</p>
   <div id="tones"></div>
+  <p>Розлад, центи:</p>
+  <div id="detunes"></div>
 
   <h2>Автотести</h2>
   <p id="summary">Виконуються…</p>
@@ -30,9 +32,11 @@
   </table>
 
   <script type="module">
-    import { PITCH, TUNING } from '../js/config.js';
+    import { COLORS, PITCH, TUNING } from '../js/config.js';
     import { loadSettings, saveSettings, STORAGE_KEY } from '../js/settings.js';
-    import { centsBetween, nearestIndex, noteFrequency, parseNote } from '../js/tuner/notes.js';
+    import { centsToColor } from '../js/tuner/color.js';
+    import { createHoldDetector } from '../js/tuner/hold.js';
+    import { centsBetween, formatCents, nearestIndex, noteFrequency, parseNote } from '../js/tuner/notes.js';
     import { createMedianFilter, detectPitch } from '../js/tuner/pitch.js';
     import { TUNINGS } from '../js/tuner/tunings.js';
 
@@ -143,6 +147,29 @@
       report(`${name}: струни ±40 центів розпізнано`, found, found ? 'усі' : 'не всі');
     }
 
+    // Колір, підпис центів і «Готово»
+    const [green, yellow, , red] = COLORS.deviation.map(({ cents }) => centsToColor(cents, COLORS.deviation));
+    for (const [cents, expected] of [[0, green], [5, green], [-5, green], [10, yellow], [-10, yellow], [30, red], [-400, red]]) {
+      const color = centsToColor(cents, COLORS.deviation);
+      report(`Колір ${cents} центів`, color === expected, color);
+    }
+    const between = centsToColor(15, COLORS.deviation);
+    report('Колір 15 центів — перехідний', between !== yellow && between !== red, between);
+
+    for (const [cents, expected] of [[-12.4, '−12'], [3, '+3'], [-0.4, '0'], [0.4, '0']]) {
+      report(`Підпис ${cents}`, formatCents(cents) === expected, formatCents(cents));
+    }
+
+    for (const [name, values, expected] of [
+      ['утримання 1 с', [[2, 0], [-5, 500], [3, 999], [3, 1000], [3, 1100]], '00010'],
+      ['вихід із зони скидає відлік', [[2, 0], [6, 900], [2, 1000], [2, 1999], [2, 2000]], '00001'],
+      ['повторне утримання', [[0, 0], [0, 1000], [9, 1100], [0, 1200], [0, 2200]], '01001'],
+    ]) {
+      const hold = createHoldDetector({ maxCents: 5, holdMs: 1000 });
+      const events = values.map(([cents, now]) => Number(hold.push(cents, now).justHeld)).join('');
+      report(`«Готово»: ${name}`, events === expected, events);
+    }
+
     // Налаштування. Справжні значення користувача відновлюємо після тестів.
     const savedSettings = localStorage.getItem(STORAGE_KEY);
     try {
@@ -167,6 +194,7 @@
     // Генератор тону
     let context = null;
     let oscillator = null;
+    let detune = 0;
 
     function play(frequency) {
       oscillator?.stop();
@@ -178,6 +206,7 @@
       gain.gain.value = 0.3;
       oscillator = context.createOscillator();
       oscillator.frequency.value = frequency;
+      oscillator.detune.value = detune;
       oscillator.connect(gain).connect(context.destination);
       oscillator.start();
     }
@@ -187,6 +216,16 @@
       button.textContent = frequency ? `${String(frequency).replace('.', ',')} Гц` : 'Стоп';
       button.addEventListener('click', () => play(frequency));
       document.getElementById('tones').append(button);
+    }
+
+    for (const cents of [-30, -10, -3, 0, 3, 10, 30]) {
+      const button = document.createElement('button');
+      button.textContent = formatCents(cents);
+      button.addEventListener('click', () => {
+        detune = cents;
+        if (oscillator) oscillator.detune.value = cents;
+      });
+      document.getElementById('detunes').append(button);
     }
   </script>
 </body>

@@ -76,19 +76,19 @@ button {
 }
 
 .reading {
-  flex: 1;
-  padding: 24px 0;
+  --deviation: initial;
+  padding: 8px 0 12px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 24px;
+  gap: 4px;
   text-align: center;
 }
 
 .note {
   margin: 0;
-  font-size: clamp(120px, 42vw, 220px);
+  font-size: clamp(96px, 30vw, 140px);
+  color: var(--deviation, var(--text));
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
@@ -104,18 +104,18 @@ button {
 .values {
   width: 100%;
   margin: 0;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
 }
 
 .values > div {
+  flex: 1 1 0;
   display: flex;
   flex-direction: column-reverse;
 }
 
 .values dd {
   margin: 0;
-  font-size: 44px;
+  font-size: 32px;
   font-weight: 600;
   line-height: 1.2;
   /* Цифри однакової ширини, щоб число не стрибало. */
@@ -130,9 +130,17 @@ button {
 .status {
   margin: 0;
   min-height: 1.4em;
-  font-size: 20px;
+  font-size: 24px;
+  font-weight: 600;
   line-height: 1.4;
-  color: var(--text-dim);
+  color: var(--deviation, var(--text-dim));
+}
+
+.visualization {
+  width: 100%;
+  flex: 1 1 0;
+  min-height: 180px;
+  margin-bottom: 16px;
 }
 
 .mic-button {
@@ -153,6 +161,7 @@ button {
 }
 
 .string {
+  position: relative;
   min-height: 72px;
   padding: 0;
   display: flex;
@@ -170,6 +179,19 @@ button {
 .string sub {
   font-size: 0.6em;
   vertical-align: baseline;
+}
+
+.string.is-ready::after {
+  content: '✓';
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  font-size: 15px;
+  color: var(--accent);
+}
+
+.string.is-ready[aria-pressed="true"]::after {
+  color: #15803d;
 }
 
 .string-number {
