@@ -38,13 +38,15 @@ export function addBody(samples, sampleRate, { modes, knock }) {
 }
 
 /**
- * Невелика кімната: кілька ліній затримки, що живлять одна одну (feedback delay network).
+ * Невелика кімната. Спершу окремі відбиття від столу й найближчих стін — early: { ms, gain }.
+ * Далі суцільне відлуння: кілька ліній затримки, що живлять одна одну (feedback delay network).
  * Високі частоти відлуння стихають швидше. Довжини ліній, мс, не кратні, тож дзвону немає.
  */
-export function addRoom(samples, sampleRate, { wet, seconds, delaysMs, dampingHz }) {
+export function addRoom(samples, sampleRate, { early, wet, seconds, delaysMs, dampingHz }) {
   const lines = delaysMs.map((ms) => new Float64Array(Math.round(ms * sampleRate / 1000)));
   const gains = delaysMs.map((ms) => 10 ** (-3 * ms / 1000 / seconds));
   const smooth = Math.exp(-2 * Math.PI * dampingHz / sampleRate);
+  const reflections = early.map(({ ms, gain }) => ({ offset: Math.round(ms * sampleRate / 1000), gain }));
   const count = lines.length;
   const damped = new Float64Array(count);
   const positions = new Int32Array(count);
@@ -56,6 +58,7 @@ export function addRoom(samples, sampleRate, { wet, seconds, delaysMs, dampingHz
       sum += damped[k];
     }
     output[i] = samples[i] + wet * sum;
+    for (const { offset, gain } of reflections) if (i >= offset) output[i] += gain * samples[i - offset];
     // Матриця Хаусхолдера: енергія розподіляється між лініями без втрат, втрати — лише в gains.
     for (let k = 0; k < count; k++) {
       lines[k][positions[k]] = gains[k] * (damped[k] - 2 * sum / count) + samples[i];
