@@ -808,6 +808,11 @@ body.is-minimal {
   list-style: none;
 }
 
+/* Відступ уже дає заголовок групи. */
+.presets-title:not([hidden]) + .presets {
+  margin-top: 0;
+}
+
 .presets li {
   margin-bottom: 8px;
   display: flex;

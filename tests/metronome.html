@@ -20,7 +20,8 @@
     import { createLatencyFilter } from '../js/metronome/output-latency.js';
     import { createScheduler } from '../js/metronome/scheduler.js';
     import {
-      CUSTOM_PRESETS_KEY, loadCustomPresets, loadPresetEdits, PRESET_EDITS_KEY, saveCustomPresets, savePresetEdits,
+      CUSTOM_PRESETS_KEY, FAVORITE_PRESETS_KEY, loadCustomPresets, loadFavoritePresets, loadPresetEdits,
+      PRESET_EDITS_KEY, saveCustomPresets, saveFavoritePresets, savePresetEdits,
     } from '../js/metronome/preset-storage.js';
     import { METERS } from '../js/metronome/meters.js';
     import { PRESETS } from '../js/metronome/presets.js';
@@ -169,8 +170,9 @@
     report('Вбудовані пресети: унікальні id', new Set(PRESETS.map(({ id }) => id)).size === PRESETS.length, '');
     const savedEdits = localStorage.getItem(PRESET_EDITS_KEY);
     const savedPresets = localStorage.getItem(CUSTOM_PRESETS_KEY);
+    const savedFavorites = localStorage.getItem(FAVORITE_PRESETS_KEY);
     try {
-      const mine = { title: 'Моя <b>пісня</b>', bpm: 90, meterId: '3/4' };
+      const mine = { id: 'mine', title: 'Моя <b>пісня</b>', bpm: 90, meterId: '3/4' };
       for (const [name, value, expected] of [
         ['немає даних', 'null', []],
         ['пошкоджені', '{oops', []],
@@ -184,6 +186,31 @@
       saveCustomPresets([mine]);
       report('Власні пресети: збереження', JSON.stringify(loadCustomPresets()) === JSON.stringify([mine]), mine.title);
 
+      const { id: removed, ...old } = mine;
+      localStorage.setItem(CUSTOM_PRESETS_KEY, JSON.stringify([old, mine, old]));
+      const [first, second, third] = loadCustomPresets();
+      report('Власні пресети: старі пісні отримують id',
+        Boolean(first.id) && Boolean(third.id) && first.id !== third.id
+          && JSON.stringify(second) === JSON.stringify(mine)
+          && first.title === old.title && first.bpm === old.bpm && first.meterId === old.meterId, first.id);
+      const again = loadCustomPresets().map(({ id }) => id);
+      report('Власні пресети: id не змінюється',
+        String(again) === String([first.id, second.id, third.id]), `${again.length}`);
+
+      for (const [name, value, expected] of [
+        ['немає даних', 'null', []],
+        ['пошкоджені', '{oops', []],
+        ['не список', '{"a":1}', []],
+        ['хибні записи пропущено', '[null,5,"mine"]', ['mine']],
+      ]) {
+        localStorage.setItem(FAVORITE_PRESETS_KEY, value);
+        const loaded = loadFavoritePresets();
+        report(`Улюблені пісні: ${name}`, JSON.stringify(loaded) === JSON.stringify(expected), `${loaded.length}`);
+      }
+      saveFavoritePresets(['karma-police', 'mine']);
+      report('Улюблені пісні: збереження',
+        String(loadFavoritePresets()) === 'karma-police,mine', String(loadFavoritePresets()));
+
       const edit = { title: 'Karma Police', artist: 'Radiohead', bpm: 150, meterId: '4/4' };
       savePresetEdits({ 'karma-police': edit, unknown: edit, 'beta-karotyn': { ...edit, bpm: 999 } });
       const edits = JSON.stringify(loadPresetEdits());
@@ -193,6 +220,8 @@
       else localStorage.setItem(CUSTOM_PRESETS_KEY, savedPresets);
       if (savedEdits === null) localStorage.removeItem(PRESET_EDITS_KEY);
       else localStorage.setItem(PRESET_EDITS_KEY, savedEdits);
+      if (savedFavorites === null) localStorage.removeItem(FAVORITE_PRESETS_KEY);
+      else localStorage.setItem(FAVORITE_PRESETS_KEY, savedFavorites);
     }
 
     // Справжній звук: рендеримо й шукаємо початки ударів. clickLength — час, за який удар стихає, с.
