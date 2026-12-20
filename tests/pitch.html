@@ -27,16 +27,17 @@
 
   <script type="module">
     import {
-      A4, ATTACK, CALIBRATION, METRONOME, PITCH, PLUCK, REFERENCE_TONE, SMOOTHING, TUNING,
+      A4, ATTACK, CALIBRATION, METRONOME, NOTE_SWITCH, PITCH, PLUCK, REFERENCE_TONE, SMOOTHING, TUNING,
     } from '../js/config.js';
     import { loadSettings, saveSettings, STORAGE_KEY } from '../js/settings.js';
-    import { playPluck } from '../js/sound/pluck.js';
+    import { playPluck, renderPluck } from '../js/sound/pluck.js';
     import { COLORS, createTheme, THEMES } from '../js/theme.js';
     import { createAttackDetector } from '../js/tuner/attack.js';
     import { averageDeviation, createCalibration } from '../js/tuner/calibration.js';
     import { centsToColor, parseHex } from '../js/tuner/color.js';
     import { createHoldDetector, createReadySignal } from '../js/tuner/hold.js';
     import { centsBetween, formatCents, nearestIndex, noteFrequency, parseNote } from '../js/tuner/notes.js';
+    import { createNoteSwitch } from '../js/tuner/note-switch.js';
     import { createMedianFilter, detectPitch, rms } from '../js/tuner/pitch.js';
     import { chooseTuning, currentTuning } from '../js/tuner/tuning-choice.js';
     import { INSTRUMENTS } from '../js/tuner/tunings.js';
@@ -336,6 +337,77 @@
     }
     report('Удар: перші миті пропускаємо', settling[0] === 200 && settling.length * 20 === ATTACK.settleMs,
       `${settling[0]}–${settling.at(-1)} мс`);
+
+    // Інша нота: швидко після удару, повільно без нього, а кілок перемикання не потребує.
+    {
+      const { struckMs, unstruckMs } = NOTE_SWITCH;
+      const E4 = 329.63;
+      const A2 = 110;
+      // Скільки мс минає, доки [частота, мс] після E4 приймається як нова; null — не прийнято.
+      function switchTime(frequency, ms, isStruck) {
+        const noteSwitch = createNoteSwitch(NOTE_SWITCH);
+        for (let time = 0; time <= 1000; time += 10) noteSwitch.push(E4, time);
+        if (isStruck) noteSwitch.strike(1010);
+        for (let time = 0; time <= ms; time += 10) {
+          if (noteSwitch.push(frequency, 1020 + time) === 'new') return time;
+        }
+        return null;
+      }
+      const struck = switchTime(A2, 1000, true);
+      report('Інша струна після удару — одразу', struck === struckMs, `${struck} мс`);
+      const echo = switchTime(A2, unstruckMs - 10, false);
+      report('Відгук A2 після E4 без удару не показується', echo === null, String(echo));
+      const unstruck = switchTime(A2, 1000, false);
+      report('Без удару інша нота — коли тримається', unstruck === unstruckMs, `${unstruck} мс`);
+
+      const noteSwitch = createNoteSwitch(NOTE_SWITCH);
+      for (let time = 0; time <= struckMs; time += 10) noteSwitch.push(E4, time);
+      let isSteady = true;
+      for (let i = 1; i <= 60; i++) {
+        // Кілок: −10 центів за кадр, разом −600.
+        if (noteSwitch.push(E4 * 2 ** (-i / 120), 100 + i * 16) !== 'same') isSteady = false;
+      }
+      report('Кілок без затримок, навіть повз сусідню струну', isSteady, isSteady ? 'так' : 'ні');
+    }
+
+    // Часті щипки E4 крізь увесь ланцюжок. Решта струн відкриті й відгукуються, палець глушить E4.
+    {
+      const rate = 48000;
+      const strings = ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'];
+      const targets = strings.map((name) => noteFrequency(name, 440));
+      const plucks = targets.map((frequency) => renderPluck({ frequency, sampleRate: rate }));
+      const samples = new Float32Array(3.2 * rate);
+      const add = (pluck, start, end, level) => {
+        for (let i = 0; i < pluck.length && start + i < Math.min(end, samples.length); i++) {
+          samples[start + i] += pluck[i] * level * Math.min(1, (end - start - i) / (0.02 * rate));
+        }
+      };
+      for (let k = 0; k < 8; k++) {
+        const start = Math.round((0.2 + k * 0.37) * rate);
+        const level = [0.35, 0.1, 0.1][k % 3]; // тихий щипок після гучного: відгук ще сильний
+        plucks.forEach((pluck, i) => {
+          if (strings[i] === 'E4') add(pluck, start, start + 0.35 * rate, level);
+          else add(pluck, start, Infinity, level * (strings[i] === 'A2' ? 0.09 : 0.04));
+        });
+      }
+
+      const attack = createAttackDetector(ATTACK);
+      const noteSwitch = createNoteSwitch(NOTE_SWITCH);
+      const heard = { before: 0, after: 0, right: 0 };
+      for (let end = SIZE; end <= samples.length; end += 800) {
+        const part = samples.subarray(end - SIZE, end);
+        const now = end / rate * 1000;
+        const isSettling = attack.push(rms(part.subarray(-ATTACK.levelSeconds * rate)), now);
+        const pitch = detectPitch(part, rate, PITCH);
+        if (isSettling) noteSwitch.strike(now);
+        if (!pitch || isSettling) continue;
+        const isRight = strings[nearestIndex(pitch.frequency, targets)] === 'E4';
+        if (!isRight) heard.before++;
+        if (noteSwitch.push(pitch.frequency, now) !== 'wait') heard[isRight ? 'right' : 'after']++;
+      }
+      report('Часті щипки E4: відгук A2 на екран не потрапляє', heard.before > 0 && heard.after === 0 && heard.right > 50,
+        `хибних ${heard.before} → ${heard.after}, правильних ${heard.right}`);
+    }
 
     const signal = createReadySignal(TUNING);
     const signals = [

@@ -69,6 +69,10 @@ export const ATTACK = {
   settleMs: 120,
 };
 
+// Інша нота: стрибок висоти більше ніж на jumpCents. Після удару по струні він підтверджується
+// за struckMs, а без удару — за unstruckMs: так відгук інших відкритих струн не показується.
+export const NOTE_SWITCH = { jumpCents: 100, struckMs: 60, unstruckMs: 500 };
+
 // Опорна частота A4, Гц. Від неї обчислюються всі ноти.
 export const A4 = { default: 440, min: 430, max: 450, step: 1 };
 
