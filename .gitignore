@@ -11,5 +11,11 @@ desktop.ini
 *.log
 *.tmp
 
+# Результати tools/run-tests.ps1
+tests/out/
+
+# Записи справжніх інструментів: GitHub Pages опублікував би їх для всіх, разом із голосом
+tests/recordings/
+
 # Локальні налаштування Claude Code
 .claude/settings.local.json

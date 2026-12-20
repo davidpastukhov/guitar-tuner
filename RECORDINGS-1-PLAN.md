@@ -34,7 +34,7 @@
   якщо немає) забирає нові WAV із «Завантажень»; `-From <папка>` — з папки (файли з Telegram).
 
 ## Стан
-1. [ ] `tools/run-tests.ps1` + `tests/report.js` (`?report`): `tests/pitch.html` з командного рядка.
+1. [x] `tools/run-tests.ps1` + `tests/report.js` (`?report`): `tests/pitch.html` з командного рядка.
 2. [ ] `js/tuner/readout.js`, експорт параметрів мікрофона й вікна з `audio-input.js`; `sw.js`.
 3. [ ] `tests/replay/wav.js`, `tests/replay/recording.js`, `tests/record.html` (+ worklet).
 4. [ ] Прогін: декодування, кадри, розмітка, метрики (`tests/replay/*.js`), `tests/replay.html` (графік, таблиця, воркери, `?report`).
