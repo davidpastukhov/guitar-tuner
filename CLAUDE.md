@@ -28,5 +28,7 @@
 - Тести: `http://localhost:8000/tests/pitch.html` (тюнер, налаштування, контраст тем) і `…/tests/metronome.html`, `…/tests/pwa.html` (офлайн). Після змін у визначенні ноти — ще й `…/tests/pairs.html` (усі пари струн, з `?seed=…` — інший звук).
 - **Після будь-яких змін у файлах застосунку** відкрий `tests/pwa.html` і онови `VERSION` (та список `FILES`) у `sw.js`: інакше встановлений застосунок не отримає змін.
 - **Перед публікацією** (`git push`) збільши `APP_VERSION` у `js/config.js`: цей номер видно після оновлення («Оновлено до v1.4»).
+- **З командного рядка, без браузера:** `powershell -ExecutionPolicy Bypass -File tools\run-tests.ps1 pitch pwa` (будь-які сторінки `tests/<назва>.html`, що звітують через `tests/report.js`). Результат — `tests/out/<назва>.md` і `.json`.
+- **Записи справжніх інструментів** (`docs/tuner-recordings.md`): `tools/pull-recordings.ps1` → `tests/recordings/` (не в git), прогін — `run-tests.ps1 replay`. Усе, що змінює показ ноти, — у `js/tuner/readout.js` або глибше, а не в `tuner.js`: інакше прогін записів зміни не побачить. Після змін у розмітці чи метриках (`tests/replay/`) — `run-tests.ps1 replay-check`.
 - На localhost офлайн-кеш вимкнено, щоб не заважав розробці. Увімкнути: `http://localhost:8000/?sw`.
 - Node і Python на комп'ютері немає. `tools/serve.ps1` виконує PowerShell 5.1: тримати його в ASCII.

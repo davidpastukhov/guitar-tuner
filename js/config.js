@@ -11,7 +11,7 @@ export const PITCH = {
 };
 
 // Номер версії, який бачить користувач. Збільшувати перед кожною публікацією (README, «Публікація змін»).
-export const APP_VERSION = '1.4';
+export const APP_VERSION = '1.4.1';
 
 // Оновлення застосунку.
 export const UPDATE = {

@@ -40,5 +40,5 @@
 4. [x] Прогін: декодування, кадри, розмітка, метрики (`tests/replay/*.js`), `tests/replay.html` (графік, таблиця, воркери, `?report`).
 5. [x] Самоперевірка `tests/replay-check.html` на синтезованих записах; виправити, доки розмітка й метрики правильні.
 6. [x] `tools/pull-recordings.ps1`, `.gitignore`.
-7. [ ] README, ROADMAP, CLAUDE.md, `docs/tuner-recordings.md` (як запускати); `APP_VERSION`, `VERSION`.
-8. [ ] Коміт, push, коротке повідомлення Давідові.
+7. [x] README, ROADMAP, CLAUDE.md, `docs/tuner-recordings.md` (як запускати); `APP_VERSION`, `VERSION`.
+8. [x] Коміт, push, коротке повідомлення Давідові.

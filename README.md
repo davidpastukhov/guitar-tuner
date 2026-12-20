@@ -67,6 +67,17 @@
 
 Новий звук — файл у `js/metronome/sounds/` та рядок у `index.js` поруч. Нова вбудована пісня — рядок у `js/metronome/presets.js`.
 
+**Без браузера, з командного рядка** (так перевіряє й Claude Code): `powershell -ExecutionPolicy Bypass -File tools\run-tests.ps1 pitch pwa`. Скрипт відкриває сторінки в невидимому Chrome або Edge і друкує результат; копія — `tests/out/<сторінка>.md` і `.json`. Код виходу: 0 — усе пройдено, 1 — є помилки (у `replay` — не досягнуто цілей), 2 — сторінка впала або не встигла.
+
+## Записи справжніх інструментів
+Навіщо й що записати — `docs/tuner-recordings.md`.
+
+1. **Записати.** На телефоні відкрий https://davidpastukhov.github.io/guitar-tuner/tests/record.html (Chrome на Android, Safari на iPhone), впиши інструмент латиницею (`dad`, `sister`, `david`, `uke`) і модель телефона й зроби три записи. Файли на зразок `dad_1-strings_20261221-1530.wav` з'являються в «Завантаженнях». Через месенджер — лише як файл (у Telegram — «Файл»), інакше звук стиснуть.
+2. **Перенести.** Телефон під'єднано кабелем з «Налагодженням USB» (див. нижче): `powershell -ExecutionPolicy Bypass -File tools\pull-recordings.ps1`. Файли з Telegram: `... tools\pull-recordings.ps1 -From "$env:USERPROFILE\Downloads\Telegram Desktop"`. Записи лягають у `tests/recordings/<інструмент>/` (її немає в git: GitHub Pages опублікував би їх разом із голосом), копія — у `D:\Projects_ClaudeCode\tuner-recordings-backup\`. Якщо `adb` немає, скрипт завантажить Android Platform Tools.
+3. **Прогнати.** `... tools\run-tests.ps1 replay` (або `http://localhost:8000/tests/replay.html`): розмітка записів, прогін через тюнер і таблиця метрик; `-Query "only=dad"` — один інструмент, `-Query png` — ще й графіки в `tests/out/files/`.
+
+Розмітку й метрики перевіряє `tests/replay-check.html` (синтезовані записи з відомими ударами), а сам записувач — `tests/record-check.html` (з підставним мікрофоном браузера). Обидві — через `run-tests.ps1`.
+
 ## Офлайн та іконка
 `http://localhost:8000/tests/pwa.html` перевіряє маніфест, іконки й версію офлайн-кешу. Після змін у коді тест покаже рядок `VERSION`, який треба вписати в `sw.js`.
 
