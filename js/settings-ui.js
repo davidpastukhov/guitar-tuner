@@ -1,12 +1,10 @@
 // Екран налаштувань. Завантажується при першому натисканні шестерні.
 
 import { A4, METRONOME } from './config.js';
-import { TUNINGS } from './tuner/tunings.js';
 import { VISUALIZATIONS } from './tuner/visualizations/index.js';
 
 const dialog = document.getElementById('settings');
 const visualizationList = document.getElementById('visualization-list');
-const tuningList = document.getElementById('tuning-list');
 const a4Value = document.getElementById('a4-value');
 const a4Down = document.getElementById('a4-down');
 const a4Up = document.getElementById('a4-up');
@@ -47,7 +45,7 @@ function createStars({ id, onChange }) {
 }
 
 /**
- * Показує варіанти { id, name, notes? } як список із вибором одного.
+ * Показує варіанти { id, name } як список із вибором одного.
  * favorite — { id, onChange }, якщо біля варіантів потрібні зірочки.
  */
 function showChoices(list, group, items, selectedId, onChange, favorite = null) {
@@ -61,12 +59,6 @@ function showChoices(list, group, items, selectedId, onChange, favorite = null) 
 
     const text = document.createElement('span');
     text.textContent = item.name;
-    if (item.notes) {
-      const notes = document.createElement('span');
-      notes.className = 'option-notes';
-      notes.textContent = item.notes.join(' ');
-      text.append(notes);
-    }
 
     const label = document.createElement('label');
     label.className = 'option';
@@ -109,11 +101,10 @@ function show(section) {
 
 /** settings — поточні значення; on…Change викликаються одразу після кожної зміни. */
 export function openTunerSettings({
-  settings, onVisualizationChange, onFavoriteChange, onTuningChange, onA4Change, onVibrationChange,
+  settings, onVisualizationChange, onFavoriteChange, onA4Change, onVibrationChange,
 }) {
   showChoices(visualizationList, 'visualization', VISUALIZATIONS, settings.visualizationId, onVisualizationChange,
     { id: settings.favoriteVisualizationId, onChange: onFavoriteChange });
-  showChoices(tuningList, 'tuning', TUNINGS, settings.tuningId, onTuningChange);
   showA4(settings.a4, onA4Change);
   vibration.checked = settings.vibration;
   vibration.onchange = () => onVibrationChange(vibration.checked);

@@ -3,7 +3,7 @@
 // запуску, тому файли різних версій не змішуються.
 
 // Хеш умісту файлів. Після будь-яких змін онови: правильне значення показує tests/pwa.html.
-const VERSION = '524e507d12f5';
+const VERSION = '32a09316e21a';
 
 const FILES = [
   './index.html',
@@ -33,6 +33,8 @@ const FILES = [
   './js/metronome/wake-lock.js',
   './js/settings-ui.js',
   './js/settings.js',
+  './js/swipe.js',
+  './js/tabs.js',
   './js/tuner/attack.js',
   './js/tuner/audio-input.js',
   './js/tuner/color.js',
@@ -42,6 +44,8 @@ const FILES = [
   './js/tuner/smoothing.js',
   './js/tuner/tuner-ui.js',
   './js/tuner/tuner.js',
+  './js/tuner/tuning-choice.js',
+  './js/tuner/tunings-ui.js',
   './js/tuner/tunings.js',
   './js/tuner/visualizations/bar.js',
   './js/tuner/visualizations/canvas-view.js',

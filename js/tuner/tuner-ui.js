@@ -25,7 +25,9 @@ function hintFor({ cents, isFar, isReady }) {
   return cents < 0 ? '↑ Вище' : '↓ Нижче';
 }
 
-export function createTunerUi({ onMicRequest, onModeChange, onStringSelect, onSettingsOpen }) {
+export function createTunerUi({
+  onMicRequest, onModeChange, onStringSelect, onSettingsOpen, onTuningOpen,
+}) {
   const reading = document.getElementById('reading');
   const noteName = document.getElementById('note-name');
   const noteOctave = document.getElementById('note-octave');
@@ -34,6 +36,7 @@ export function createTunerUi({ onMicRequest, onModeChange, onStringSelect, onSe
   const status = document.getElementById('status');
   const micButton = document.getElementById('mic-button');
   const strings = document.getElementById('strings');
+  const tuningButton = document.getElementById('tuning-button');
   const modeButtons = [...document.querySelectorAll('[data-mode]')];
 
   let notes = [];
@@ -58,6 +61,7 @@ export function createTunerUi({ onMicRequest, onModeChange, onStringSelect, onSe
   });
   micButton.addEventListener('click', onMicRequest);
   document.getElementById('settings-button').addEventListener('click', onSettingsOpen);
+  tuningButton.addEventListener('click', onTuningOpen);
   for (const button of modeButtons) {
     button.addEventListener('click', () => onModeChange(button.dataset.mode));
   }
@@ -123,6 +127,7 @@ export function createTunerUi({ onMicRequest, onModeChange, onStringSelect, onSe
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'string';
+    button.dataset.swipe = '';
     button.setAttribute('aria-label', `Струна ${number}, ${name}`);
     button.append(noteLabel, numberLabel);
     button.addEventListener('click', () => onStringSelect(index));
@@ -130,8 +135,10 @@ export function createTunerUi({ onMicRequest, onModeChange, onStringSelect, onSe
   }
 
   return {
-    /** Назви нот поточного строю, від 6-ї струни до 1-ї. */
-    setStrings(names) {
+    /** title — інструмент і стрій; names — ноти струн, верхня на грифі — перша. */
+    setTuning(title, names) {
+      tuningButton.textContent = title;
+      tuningButton.setAttribute('aria-label', `Стрій: ${title}. Змінити`);
       notes = names.map(parseNote);
       stringButtons = names.map(createStringButton);
       strings.replaceChildren(...stringButtons);

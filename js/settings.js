@@ -1,13 +1,14 @@
 // Збереження налаштувань у localStorage.
 
 import { A4, METRONOME } from './config.js';
+import { restoreChoice } from './tuner/tuning-choice.js';
 import { VISUALIZATIONS } from './tuner/visualizations/index.js';
 
 export const STORAGE_KEY = 'guitar-tuner-settings';
 
 const DEFAULTS = {
   mode: 'auto',
-  tuningId: 'standard',
+  ...restoreChoice(null), // instrumentId і tuningIds
   visualizationId: 'wave',
   favoriteVisualizationId: 'wave', // null — улюбленої немає
   a4: A4.default,
@@ -42,7 +43,8 @@ export function loadSettings() {
     console.warn('Налаштування не прочитано', error);
   }
   // Режим діє лише до закриття застосунку: новий запуск завжди в «Авто».
-  const settings = { ...DEFAULTS, ...saved, mode: DEFAULTS.mode };
+  const settings = { ...DEFAULTS, ...saved, mode: DEFAULTS.mode, ...restoreChoice(saved) };
+  delete settings.tuningId; // старий формат, уже перенесено в tuningIds
   applyFavorite(settings, saved);
   if (!isIntegerBetween(settings.a4, A4)) settings.a4 = DEFAULTS.a4;
   if (!isIntegerBetween(settings.bpm, METRONOME.bpm)) settings.bpm = DEFAULTS.bpm;

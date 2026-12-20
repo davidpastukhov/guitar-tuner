@@ -10,12 +10,13 @@ import { centsBetween, nearestIndex, noteFrequency } from './notes.js';
 import { createMedianFilter, detectPitch, rms } from './pitch.js';
 import { createCentsSmoother } from './smoothing.js';
 import { createTunerUi } from './tuner-ui.js';
-import { TUNINGS } from './tunings.js';
+import { currentTuning } from './tuning-choice.js';
 import { VISUALIZATIONS } from './visualizations/index.js';
 
 const SILENCE = { note: null, cents: null, color: null };
 
-export function createTuner(settings) {
+/** onTuningOpen — дотик до назви строю: відкрити вибір інструмента й строю. */
+export function createTuner(settings, { onTuningOpen }) {
   const input = createAudioInput();
   const median = createMedianFilter(SMOOTHING.medianSize);
   const smoother = createCentsSmoother(SMOOTHING);
@@ -35,6 +36,7 @@ export function createTuner(settings) {
       changeMode('manual');
     },
     onSettingsOpen: showSettings,
+    onTuningOpen,
   });
 
   let isActive = false; // чи відкрита вкладка тюнера
@@ -46,15 +48,21 @@ export function createTuner(settings) {
   let reading = SILENCE; // що зараз показує візуалізація
   let notes = []; // назви нот поточного строю
   let targets = []; // частоти струн поточного строю, Гц
-  let stringIndex = 0; // вибрана вручну або остання визначена струна; 0 — 6-та
+  let stringIndex = 0; // вибрана вручну або остання визначена струна; 0 — верхня на грифі
+  let shownInstrument = null;
 
   // Також перераховує частоти після зміни A4.
-  function applyTuning(id) {
-    const tuning = TUNINGS.find((item) => item.id === id) ?? TUNINGS[0];
-    settings.tuningId = tuning.id;
+  function applyTuning() {
+    const { instrument, tuning } = currentTuning(settings);
     notes = tuning.notes;
     targets = tuning.notes.map((note) => noteFrequency(note, settings.a4));
-    ui.setStrings(tuning.notes);
+    if (instrument !== shownInstrument) {
+      // В іншого інструмента струн може бути менше.
+      shownInstrument = instrument;
+      stringIndex = 0;
+      ui.setMode(settings.mode, stringIndex);
+    }
+    ui.setTuning(`${instrument.name} · ${tuning.name}`, tuning.notes);
     readySignal.reset();
     forgetPitch();
     clearVisualization();
@@ -113,13 +121,9 @@ export function createTuner(settings) {
         settings.favoriteVisualizationId = id;
         saveSettings(settings);
       },
-      onTuningChange(id) {
-        applyTuning(id);
-        saveSettings(settings);
-      },
       onA4Change(a4) {
         settings.a4 = a4;
-        applyTuning(settings.tuningId);
+        applyTuning();
         saveSettings(settings);
       },
       onVibrationChange(enabled) {
@@ -209,8 +213,7 @@ export function createTuner(settings) {
     if (isActive && document.visibilityState === 'visible' && input.state !== 'running') startListening();
   });
 
-  applyTuning(settings.tuningId);
-  ui.setMode(settings.mode, stringIndex);
+  applyTuning();
   applyVisualization(settings.visualizationId);
 
   return {
@@ -228,5 +231,8 @@ export function createTuner(settings) {
       forgetPitch();
       visualization?.update(reading);
     },
+
+    /** У settings вибрано інший інструмент або стрій. */
+    refreshTuning: applyTuning,
   };
 }

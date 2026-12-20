@@ -31,7 +31,8 @@
     import { createHoldDetector, createReadySignal } from '../js/tuner/hold.js';
     import { centsBetween, formatCents, nearestIndex, noteFrequency, parseNote } from '../js/tuner/notes.js';
     import { createMedianFilter, detectPitch } from '../js/tuner/pitch.js';
-    import { TUNINGS } from '../js/tuner/tunings.js';
+    import { chooseTuning, currentTuning } from '../js/tuner/tuning-choice.js';
+    import { INSTRUMENTS } from '../js/tuner/tunings.js';
     import { VISUALIZATIONS } from '../js/tuner/visualizations/index.js';
     import { createCentsSmoother } from '../js/tuner/smoothing.js';
     import { report, showSummary } from './report.js';
@@ -120,15 +121,34 @@
       expectNear(`Центи від E2 до ${name}`, centsBetween(noteFrequency(name, 440), e2), cents, 1e-6);
     }
 
-    report('id строїв унікальні', new Set(TUNINGS.map(({ id }) => id)).size === TUNINGS.length, `строїв: ${TUNINGS.length}`);
-    for (const { name, notes } of TUNINGS) {
-      const targets = notes.map((note) => noteFrequency(note, A4.default));
-      const rising = targets.every((target, i) => i === 0 || target > targets[i - 1]);
-      report(`${name}: 6 струн за зростанням`, notes.length === 6 && rising, notes.join(' '));
-      const found = targets.every((target, i) => [-40, 0, 40].every(
-        (cents) => nearestIndex(target * 2 ** (cents / 1200), targets) === i));
-      report(`${name}: струни ±40 центів розпізнано`, found, found ? 'усі' : 'не всі');
+    // Інструменти й строї
+    const hasUniqueIds = (items) => new Set(items.map(({ id }) => id)).size === items.length;
+    report('id інструментів унікальні', hasUniqueIds(INSTRUMENTS), INSTRUMENTS.map(({ id }) => id).join(', '));
+    for (const { name: instrument, strings, tunings } of INSTRUMENTS) {
+      report(`${instrument}: id строїв унікальні`, hasUniqueIds(tunings), `строїв: ${tunings.length}`);
+      for (const { name, notes } of tunings) {
+        report(`${instrument} · ${name}: струн ${strings}`, notes.length === strings, notes.join(' '));
+        const targets = notes.map((note) => noteFrequency(note, A4.default));
+        const found = targets.every((target, i) => [-40, 0, 40].every(
+          (cents) => nearestIndex(target * 2 ** (cents / 1200), targets) === i));
+        report(`${instrument} · ${name}: струни ±40 центів розпізнано`, found, found ? 'усі' : 'не всі');
+      }
     }
+    const [guitar, ukulele] = INSTRUMENTS;
+    for (const { name, notes } of guitar.tunings) {
+      const rising = notes.every((note, i) => i === 0 || parseNote(note).midi > parseNote(notes[i - 1]).midi);
+      report(`Гітара · ${name}: струни за зростанням`, rising, notes.join(' '));
+    }
+
+    // Укулеле: перша струна вища за другу, тому струну визначає частота, а не порядок.
+    const ukuleleNotes = ukulele.tunings[0].notes;
+    const ukuleleTargets = ukuleleNotes.map((note) => noteFrequency(note, 440));
+    [392, 261.63, 329.63, 440].forEach((frequency, i) => {
+      expectNear(`Укулеле ${ukuleleNotes[i]}`, ukuleleTargets[i], frequency, 0.01);
+      const pitch = detectPitch(tone(frequency, 48000, [1, 0.6, 0.3]), 48000, PITCH);
+      const index = pitch ? nearestIndex(pitch.frequency, ukuleleTargets) : -1;
+      report(`Укулеле, звук ${frequency} Гц → ${ukuleleNotes[i]}`, index === i, ukuleleNotes[index] ?? 'не знайдено');
+    });
 
     // Колір, підпис центів і «Готово»
     const [green, yellow, , red] = COLORS.deviation.map(({ cents }) => centsToColor(cents, COLORS.deviation));
@@ -201,7 +221,8 @@
     const savedSettings = localStorage.getItem(STORAGE_KEY);
     try {
       const initial = {
-        mode: 'auto', tuningId: 'standard', visualizationId: 'wave', favoriteVisualizationId: 'wave',
+        mode: 'auto', instrumentId: 'guitar', tuningIds: { guitar: 'standard', ukulele: 'standard' },
+        visualizationId: 'wave', favoriteVisualizationId: 'wave',
         a4: A4.default, vibration: true,
         bpm: METRONOME.bpm.default, meterId: '4/4', soundId: 'standard', volume: METRONOME.volume.default,
       };
@@ -213,17 +234,21 @@
         ['некоректна вібрація', '{"vibration":"так"}'],
         ['BPM замале', '{"bpm":29}'], ['BPM завелике', '{"bpm":251}'], ['BPM дробове', '{"bpm":100.5}'],
         ['гучність завелика', '{"volume":101}'],
+        ['невідомий інструмент', '{"instrumentId":"x"}'],
+        ['невідомі строї', '{"tuningIds":{"guitar":"x","ukulele":5}}'],
+        ['строї — не об’єкт', '{"tuningIds":"x"}'],
       ]) {
         localStorage.setItem(STORAGE_KEY, value);
         const loaded = JSON.stringify(loadSettings());
         report(`Налаштування: ${name}`, loaded === JSON.stringify(expected), loaded);
       }
-      const old = { mode: 'manual', tuningId: 'open-g' };
-      const changed = { ...old, visualizationId: 'bar', favoriteVisualizationId: null, a4: A4.min,
+      const changed = { mode: 'manual', instrumentId: 'ukulele', tuningIds: { guitar: 'open-g', ukulele: 'low-g' },
+        visualizationId: 'bar', favoriteVisualizationId: null, a4: A4.min,
         vibration: false, bpm: 72, meterId: '6/8', soundId: 'glass', volume: 40 };
       for (const [name, value, expected] of [
         ['збереження, режим завжди «Авто»', changed, { ...changed, mode: 'auto' }],
-        ['старий формат', old, { ...noFavorite, ...old, mode: 'auto' }],
+        ['старий формат: стрій гітари збережено', { mode: 'manual', tuningId: 'open-g' },
+          { ...noFavorite, tuningIds: { guitar: 'open-g', ukulele: 'standard' } }],
         ['відкривається улюблена, а не остання', { ...initial, visualizationId: 'bar', favoriteVisualizationId: 'needle' },
           { ...initial, visualizationId: 'needle', favoriteVisualizationId: 'needle' }],
         ['без улюбленої — остання вибрана', { ...noFavorite, visualizationId: 'bar' }, { ...noFavorite, visualizationId: 'bar' }],
@@ -233,6 +258,22 @@
         const loaded = JSON.stringify(loadSettings());
         report(`Налаштування: ${name}`, loaded === JSON.stringify(expected), loaded);
       }
+
+      localStorage.setItem(STORAGE_KEY, '');
+      const settings = loadSettings();
+      const title = () => {
+        const { instrument, tuning } = currentTuning(settings);
+        return `${instrument.name} · ${tuning.name}`;
+      };
+      const titles = [title()];
+      for (const choice of [['guitar', 'drop-d'], ['ukulele', 'baritone']]) {
+        chooseTuning(settings, ...choice);
+        titles.push(title());
+      }
+      settings.instrumentId = 'guitar';
+      titles.push(title());
+      report('Стрій кожного інструмента пам’ятається окремо', titles.join(', ')
+        === 'Гітара · Стандартний, Гітара · Drop D, Укулеле · Баритон, Гітара · Drop D', titles.join(', '));
     } finally {
       if (savedSettings === null) localStorage.removeItem(STORAGE_KEY);
       else localStorage.setItem(STORAGE_KEY, savedSettings);
@@ -260,7 +301,7 @@
       oscillator.start();
     }
 
-    for (const frequency of [440, 329.63, 246.94, 196, 146.83, 110, 82.41, 73.42, 0]) {
+    for (const frequency of [440, 392, 329.63, 261.63, 246.94, 196, 146.83, 110, 82.41, 73.42, 0]) {
       const button = document.createElement('button');
       button.textContent = frequency ? `${String(frequency).replace('.', ',')} Гц` : 'Стоп';
       button.addEventListener('click', () => play(frequency));

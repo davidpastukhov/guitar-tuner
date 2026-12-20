@@ -1,48 +1,66 @@
 // Точка входу: одразу запускає тюнер і перемикає вкладки.
 
-import { loadSettings } from './settings.js';
+import { loadSettings, saveSettings } from './settings.js';
+import { setUpSwipe } from './swipe.js';
+import { createTabs } from './tabs.js';
 import { createTuner } from './tuner/tuner.js';
 
+const START_TAB = 'tuner'; // застосунок завжди відкривається на тюнері
+
 const settings = loadSettings();
-const tuner = createTuner(settings);
-let metronome = null; // завантажується при першому відкритті вкладки
-let currentTab = 'tuner'; // застосунок завжди відкривається на тюнері
+const tuner = createTuner(settings, { onTuningOpen: () => tabs.open('tunings') });
+const tabs = createTabs({ initial: START_TAB, onOpen: switchTab });
 
-const tabs = [...document.querySelectorAll('[data-tab]')];
-for (const tab of tabs) tab.addEventListener('click', () => openTab(tab.dataset.tab));
+// Вкладки, що завантажуються при першому відкритті. Кожна повертає функцію, яка її створює.
+const loaders = {
+  async tunings() {
+    const { createTuningsUi } = await import('./tuner/tunings-ui.js');
+    return () => createTuningsUi({ settings, onSelect: applyTuning });
+  },
+  async metronome() {
+    const { createMetronome } = await import('./metronome/metronome.js');
+    return () => createMetronome(settings);
+  },
+};
 
-function openTab(name) {
-  if (name !== currentTab) {
-    currentTab = name;
-    for (const tab of tabs) {
-      const isCurrent = tab.dataset.tab === name;
-      tab.setAttribute('aria-pressed', String(isCurrent));
-      document.getElementById(tab.dataset.tab).hidden = !isCurrent;
-    }
-    if (name === 'tuner') {
-      metronome?.leave();
-      tuner.start();
-    } else {
-      tuner.stop();
-    }
+// Готові вкладки: { enter?, leave? }.
+const ready = { tuner: { enter: tuner.start, leave: tuner.stop } };
+
+function switchTab(name, previous) {
+  if (name !== previous) {
+    ready[previous]?.leave?.();
+    ready[name]?.enter?.();
   }
   // Після невдалого завантаження повторний дотик до вкладки пробує ще раз.
-  if (name === 'metronome' && !metronome) loadMetronome();
+  if (!ready[name]) loadTab(name);
 }
 
-async function loadMetronome() {
-  const status = document.getElementById('metronome-status');
+async function loadTab(name) {
+  const status = document.getElementById(name).querySelector('.status');
   try {
-    const { createMetronome } = await import('./metronome/metronome.js');
+    const create = await loaders[name]();
     // Поки файли завантажувались, вкладку могли відкрити вдруге.
-    metronome ??= createMetronome(settings);
+    ready[name] ??= create();
+    status.textContent = '';
   } catch (error) {
     console.error(error);
-    status.textContent = 'Не вдалося завантажити метроном. Торкнися вкладки ще раз.';
+    status.textContent = 'Не вдалося завантажити. Торкнися вкладки ще раз.';
   }
+}
+
+function applyTuning() {
+  saveSettings(settings);
+  tuner.refreshTuning();
+  tabs.open('tuner');
 }
 
 tuner.start();
+setUpSwipe({
+  area: document.querySelector('main'),
+  getScreen: tabs.getScreen,
+  canSwipe: tabs.hasNeighbour,
+  onSwipe: tabs.openNeighbour,
+});
 
 // Офлайн-робота. Після запуску тюнера, щоб не гальмувати старт.
 async function setUpOffline() {

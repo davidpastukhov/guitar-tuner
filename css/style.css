@@ -3,7 +3,8 @@
   --bg: #14181c;
   --surface: #232a30;
   --tab-bar: #2b343b; /* трохи світліше за --surface, щоб поля під вкладками не зливалися з ними */
-  --divider: rgba(242, 244, 245, 0.12);
+  --tab-pill: #2f5a41; /* «таблетка» під іконкою активної вкладки */
+  --selected: #23402f; /* вибраний рядок списку */
   --text: #f2f4f5;
   --text-dim: #9aa4ab;
   --accent: #4ade80;
@@ -20,9 +21,32 @@
   display: none !important;
 }
 
-/* Власна реакція на дотик замість синього прямокутника браузера. */
+/* Поведінка як у застосунку: власна реакція на дотик замість синього прямокутника,
+   довге натискання не виділяє текст, а його розмір не залежить від налаштувань браузера. */
 html {
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+input,
+select {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Браузеру лишаємо тільки вертикальну прокрутку: без масштабування, «гумового» краю
+   й оновлення потягуванням. Горизонтальний рух обробляє js/swipe.js. */
+html,
+body,
+main,
+dialog {
+  touch-action: pan-y;
+  overscroll-behavior: none;
 }
 
 button:active:not(:disabled) {
@@ -55,6 +79,10 @@ button {
   border: 0;
   font: inherit;
   cursor: pointer;
+}
+
+button,
+.slider {
   touch-action: manipulation;
 }
 
@@ -68,7 +96,7 @@ main {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  overflow-y: auto;
+  overflow: hidden auto; /* горизонтально екран лише зсувається під час свайпу */
 }
 
 .screen {
@@ -85,6 +113,26 @@ main {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+/* Інструмент і стрій під перемикачем режиму. */
+.tuning-button {
+  position: relative;
+  z-index: 1; /* велика нота під нею не має перехоплювати дотик */
+  align-self: center;
+  margin-top: 6px;
+  padding: 0 12px;
+  background: none;
+  color: var(--text-dim);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* Зона дотику — 48 px, але місця на екрані вона не забирає. */
+.tuning-button::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0 -22px;
 }
 
 .modes {
@@ -147,6 +195,7 @@ main {
   height: 0.72em;
   margin-top: 0.14em;
   color: var(--text-dim);
+  stroke-width: 1;
   animation: breathe 3s ease-in-out infinite;
 }
 
@@ -262,7 +311,7 @@ main {
 }
 
 .string sub {
-  font-size: 0.6em;
+  font-size: 14px;
   vertical-align: baseline;
 }
 
@@ -280,7 +329,7 @@ main {
 }
 
 .string-number {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 400;
   opacity: 0.7;
 }
@@ -434,7 +483,7 @@ body.is-minimal {
 }
 
 /* На кольоровому фоні весь текст світлий. */
-.is-minimal :is(.note, .note sub, .values dt, .status, .icon-button) {
+.is-minimal #tuner :is(.note, .note sub, .values dt, .status, .icon-button, .tuning-button) {
   color: var(--text);
 }
 
@@ -587,34 +636,112 @@ body.is-minimal {
 /* Вкладки внизу екрана */
 .tabs {
   flex: none;
-  height: calc(60px + env(safe-area-inset-bottom));
-  padding-bottom: env(safe-area-inset-bottom);
-  display: flex;
+  /* Фон — до низу екрана, а кнопки — над системною смужкою жестів. */
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr); /* рівні колонки, скільки б вкладок не було */
   background: var(--tab-bar);
 }
 
 .tab {
-  position: relative;
-  flex: 1;
+  min-height: 60px;
+  padding: 8px 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
   background: none;
   color: var(--text-dim);
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+/* Іконка 24 × 24 і «таблетка» навколо неї. */
+.tab svg {
+  box-sizing: border-box;
+  width: 60px;
+  height: 32px;
+  padding: 4px 18px;
+  border-radius: 16px;
+  stroke-width: 1.8;
+  transition: background-color 0.2s;
 }
 
 .tab[aria-pressed="true"] {
   color: var(--text);
-  box-shadow: inset 0 3px var(--accent);
 }
 
-/* Тонка перегородка між вкладками. */
-.tab + .tab::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 30%;
-  width: 1px;
-  height: 40%;
-  background: var(--divider);
+.tab[aria-pressed="true"] svg {
+  background: var(--tab-pill);
+  color: var(--accent);
+}
+
+/* Строї */
+.screen-title {
+  min-height: 48px;
+  margin: 0 0 8px;
+  display: flex;
+  align-items: center;
+  font-size: 24px;
+}
+
+.instrument {
+  margin-bottom: 16px;
+  padding: 16px 8px 8px;
+  border-radius: 20px;
+  background: var(--surface);
+}
+
+.instrument-name {
+  margin: 0 8px 12px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 20px;
+}
+
+.instrument-strings {
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--text-dim);
+}
+
+.tuning {
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 14px;
+  background: var(--bg);
+  color: var(--text);
+  text-align: left;
+}
+
+.tuning + .tuning {
+  margin-top: 6px;
+}
+
+.tuning[aria-pressed="true"] {
+  background: var(--selected);
+}
+
+.tuning-name {
+  flex: 1;
+}
+
+/* Приглушена — стрій, який інструмент запам'ятав; яскрава — той, що діє зараз. */
+.tuning-check {
+  font-size: 20px;
+  color: var(--text-dim);
+}
+
+.tuning[aria-pressed="true"] :is(.tuning-name, .tuning-check) {
+  color: var(--accent);
 }
 
 /* Метроном */
@@ -731,7 +858,6 @@ body.is-minimal {
   color: var(--text);
   font-size: 22px;
   font-weight: 600;
-  user-select: none;
 }
 
 .slider {
@@ -771,7 +897,6 @@ body.is-minimal {
   color: var(--text);
   font-size: 20px;
   font-weight: 600;
-  user-select: none;
 }
 
 .tap-button:active {
@@ -790,7 +915,7 @@ body.is-minimal {
 
 .tap-hint {
   margin: 10px 0 0;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.4;
   text-align: center;
   text-wrap: balance;

@@ -118,6 +118,7 @@ export function createPresetsUi({ getTempo, onSelect, onError }) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'preset';
+    button.dataset.swipe = '';
     button.setAttribute('aria-pressed', String(id === selected));
     const name = createText('preset-name', preset.title);
     if (preset.artist) name.append(createText('preset-artist', preset.artist));
