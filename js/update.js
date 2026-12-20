@@ -1,21 +1,53 @@
-// Повідомлення «Є нова версія». Завантажується після старту, щоб не гальмувати тюнер.
+// Повідомлення «Є нова версія» і «Застосунок оновлено». Завантажується після старту, щоб не гальмувати тюнер.
 
 import { UPDATE } from './config.js';
+
+const VERSION_KEY = 'guitar-tuner-version'; // версія, що працювала минулого разу
+
+/** Версія, яку віддає service worker. */
+function askVersion(worker) {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = ({ data }) => resolve(data);
+    worker.postMessage('version', [port2]);
+  });
+}
 
 /** registration — реєстрація service worker. */
 export function watchForUpdates(registration) {
   const { serviceWorker } = navigator;
   const banner = document.getElementById('update');
+  const text = document.getElementById('update-text');
   const button = document.getElementById('update-button');
   let lastCheck = -Infinity;
 
-  function setVisible(visible) {
-    banner.hidden = !visible;
+  function hide() {
+    banner.hidden = true;
+  }
+
+  function show(message, hasButton) {
+    text.textContent = message;
+    button.hidden = !hasButton;
+    banner.hidden = false;
   }
 
   // Нова версія завантажена повністю й чекає. Без controller це перше встановлення.
   function check() {
-    if (registration.waiting && serviceWorker.controller) setVisible(true);
+    if (registration.waiting && serviceWorker.controller) show('Є нова версія', true);
+  }
+
+  // Якщо застосунок закрили, не натиснувши «Оновити», браузер сам умикає нову версію з
+  // наступного запуску. Порівнюємо з минулим разом, щоб про це сказати.
+  async function reportDone() {
+    const version = await askVersion(serviceWorker.controller);
+    const previous = localStorage.getItem(VERSION_KEY);
+    localStorage.setItem(VERSION_KEY, version);
+    // Перше встановлення — не оновлення. Новіша версія вже чекає — важливіше сказати про неї.
+    if (previous === null || previous === version || !banner.hidden) return;
+    show('Застосунок оновлено', false);
+    setTimeout(() => {
+      if (button.hidden) hide(); // поки показували, могла з'явитися ще новіша
+    }, UPDATE.doneMs);
   }
 
   function watchInstalling() {
@@ -27,13 +59,14 @@ export function watchForUpdates(registration) {
     if (registration.waiting) registration.waiting.postMessage('activate');
     else location.reload();
   });
-  document.getElementById('update-close').addEventListener('click', () => setVisible(false));
+  document.getElementById('update-close').addEventListener('click', hide);
 
   // Нова версія запрацювала: перезавантажуємо всі відкриті вікна, щоб файли
   // різних версій не змішувалися. Після першого встановлення це не потрібно.
   let hadController = Boolean(serviceWorker.controller);
   serviceWorker.addEventListener('controllerchange', () => {
     if (hadController) location.reload();
+    else reportDone();
     hadController = true;
   });
 
@@ -47,6 +80,7 @@ export function watchForUpdates(registration) {
   registration.addEventListener('updatefound', watchInstalling);
   watchInstalling();
   check();
+  if (hadController) reportDone();
   lookForUpdate();
 
   // Застосунок може лишатися відкритим у фоні кілька днів. Версія, що вже чекає, нагадує про

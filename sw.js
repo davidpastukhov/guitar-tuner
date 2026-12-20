@@ -3,7 +3,7 @@
 // запуску, тому файли різних версій не змішуються.
 
 // Хеш умісту файлів. Після будь-яких змін онови: правильне значення показує tests/pwa.html.
-const VERSION = '4c62c36feedf';
+const VERSION = '58a004489b9e';
 
 const FILES = [
   './index.html',
@@ -76,9 +76,11 @@ self.addEventListener('install', (event) => {
   })());
 });
 
-// Користувач натиснув «Оновити».
 self.addEventListener('message', (event) => {
+  // Користувач натиснув «Оновити».
   if (event.data === 'activate') event.waitUntil(self.skipWaiting());
+  // Сторінка питає, яка версія працює.
+  if (event.data === 'version') event.ports[0].postMessage(VERSION);
 });
 
 self.addEventListener('activate', (event) => {
