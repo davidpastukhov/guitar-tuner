@@ -5,6 +5,7 @@ import { saveSettings } from '../settings.js';
 import { createBackgroundAudio } from './background-audio.js';
 import { METERS } from './meters.js';
 import { createMetronomeUi } from './metronome-ui.js';
+import { createLatencyFilter } from './output-latency.js';
 import { createPresetsUi } from './presets-ui.js';
 import { createScheduler } from './scheduler.js';
 import { SOUNDS } from './sounds/index.js';
@@ -34,6 +35,7 @@ export function createMetronome(settings) {
   });
   const background = createBackgroundAudio({ title: 'Метроном', onPlay: start, onPause: stop });
   const wakeLock = createWakeLock();
+  const filterLatency = createLatencyFilter(METRONOME.latency);
   const tapTempo = createTapTempo(METRONOME.tap);
   const ui = createMetronomeUi({
     meters: METERS,
@@ -149,10 +151,10 @@ export function createMetronome(settings) {
     upcoming = upcoming.filter((beat) => beat.time < from);
   }
 
-  function showBeats() {
+  function showBeats(now) {
     frameId = requestAnimationFrame(showBeats);
     // Звук доходить до динаміка або навушників із затримкою.
-    const audible = context.currentTime - (context.outputLatency || 0);
+    const audible = context.currentTime - filterLatency(context.outputLatency, now);
     let current = null;
     while (upcoming.length && upcoming[0].time <= audible) current = upcoming.shift();
     if (current) ui.showBeat(current.index);

@@ -3,7 +3,7 @@
 // запуску, тому файли різних версій не змішуються.
 
 // Хеш умісту файлів. Після будь-яких змін онови: правильне значення показує tests/pwa.html.
-const VERSION = '042e71128ff6';
+const VERSION = '3d8e70976b82';
 
 const FILES = [
   './index.html',
@@ -18,6 +18,7 @@ const FILES = [
   './js/metronome/meters.js',
   './js/metronome/metronome-ui.js',
   './js/metronome/metronome.js',
+  './js/metronome/output-latency.js',
   './js/metronome/preset-editor.js',
   './js/metronome/preset-storage.js',
   './js/metronome/presets-ui.js',

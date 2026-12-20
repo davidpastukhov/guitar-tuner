@@ -219,7 +219,8 @@
       const old = { mode: 'manual', tuningId: 'open-g' };
       const changed = { ...old, visualizationId: 'bar', a4: A4.min, vibration: false, bpm: 72, meterId: '6/8', soundId: 'glass', volume: 40 };
       for (const [name, value, expected] of [
-        ['збереження', changed, changed], ['старий формат', old, { ...initial, ...old }],
+        ['збереження, режим завжди «Авто»', changed, { ...changed, mode: 'auto' }],
+        ['старий формат', old, { ...initial, ...old, mode: 'auto' }],
       ]) {
         saveSettings(value);
         const loaded = JSON.stringify(loadSettings());

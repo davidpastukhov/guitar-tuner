@@ -81,7 +81,6 @@ export function createTuner(settings) {
 
   function changeMode(mode) {
     settings.mode = mode;
-    saveSettings(settings);
     ui.setMode(mode, stringIndex);
     forgetPitch();
   }

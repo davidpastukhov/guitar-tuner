@@ -17,6 +17,7 @@
 
   <script type="module">
     import { METRONOME } from '../js/config.js';
+    import { createLatencyFilter } from '../js/metronome/output-latency.js';
     import { createScheduler } from '../js/metronome/scheduler.js';
     import {
       CUSTOM_PRESETS_KEY, loadCustomPresets, loadPresetEdits, PRESET_EDITS_KEY, saveCustomPresets, savePresetEdits,
@@ -129,6 +130,22 @@
       const from = test.planned.length;
       test.runTo(5);
       report('Зміна розміру: з першої долі', isCycle(test.planned.slice(from), 3), '3/4');
+    }
+
+    // Затримка звуку: source(t) — що повідомляє браузер через t секунд; перевіряємо, чому вірить фільтр.
+    for (const [name, source, expected] of [
+      ['динамік', () => 0.03, 0.03],
+      ['дрібні коливання', (t) => 0.1 + 0.01 * Math.sin(t * 20), 0.1],
+      ['перехід на Bluetooth', (t) => (t < 5 ? 0.03 : 0.25), 0.25],
+      ['хибна, росте щосекунди', (t) => (t < 5 ? 0.03 : 0.03 + (t - 5)), 0.03],
+      ['хибна, спадає до нуля', (t) => (t < 5 ? 0.03 : 10 - t), 0.03],
+      ['хибна, величезна', () => 1e6, 0],
+      ['невідома', () => undefined, 0],
+    ]) {
+      const push = createLatencyFilter(METRONOME.latency);
+      let latency = null;
+      for (let t = 0; t < 10; t += 1 / 60) latency = push(source(t), t * 1000);
+      report(`Затримка звуку: ${name}`, Math.abs(latency - expected) < 0.02, `${Math.round(latency * 1000)} мс`);
     }
 
     // Tap tempo

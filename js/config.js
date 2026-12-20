@@ -175,6 +175,9 @@ export const METRONOME = {
   // Зразок звуку в налаштуваннях: пауза між двома ударами (с) і загальна тривалість (мс).
   sampleGap: 0.4,
   sampleMs: 1200,
+  // Затримка звуку, яку враховують кружечки. Більшій за maxSeconds не віримо; менша діє,
+  // коли протягом stableMs змінюється не більше ніж на toleranceSeconds.
+  latency: { maxSeconds: 0.5, toleranceSeconds: 0.03, stableMs: 500 },
 };
 
 export const MINIMAL = {

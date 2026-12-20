@@ -15,7 +15,6 @@ const DEFAULTS = {
   soundId: 'standard',
   volume: METRONOME.volume.default,
 };
-const MODES = ['auto', 'manual'];
 
 function isIntegerBetween(value, { min, max }) {
   return Number.isInteger(value) && value >= min && value <= max;
@@ -29,8 +28,8 @@ export function loadSettings() {
     // Пошкоджені дані або недоступне сховище не мають зламати запуск.
     console.warn('Налаштування не прочитано', error);
   }
-  const settings = { ...DEFAULTS, ...saved };
-  if (!MODES.includes(settings.mode)) settings.mode = DEFAULTS.mode;
+  // Режим діє лише до закриття застосунку: новий запуск завжди в «Авто».
+  const settings = { ...DEFAULTS, ...saved, mode: DEFAULTS.mode };
   if (!isIntegerBetween(settings.a4, A4)) settings.a4 = DEFAULTS.a4;
   if (!isIntegerBetween(settings.bpm, METRONOME.bpm)) settings.bpm = DEFAULTS.bpm;
   if (!isIntegerBetween(settings.volume, METRONOME.volume)) settings.volume = DEFAULTS.volume;
