@@ -1,14 +1,13 @@
 // Повідомлення «Є нова версія». Завантажується після старту, щоб не гальмувати тюнер.
 
-// Як часто перевіряти оновлення, коли до застосунку повертаються, мс.
-const CHECK_INTERVAL_MS = 60 * 60 * 1000;
+import { UPDATE } from './config.js';
 
 /** registration — реєстрація service worker. */
 export function watchForUpdates(registration) {
   const { serviceWorker } = navigator;
   const banner = document.getElementById('update');
   const button = document.getElementById('update-button');
-  let lastCheck = Date.now();
+  let lastCheck = -Infinity;
 
   function setVisible(visible) {
     banner.hidden = !visible;
@@ -38,14 +37,23 @@ export function watchForUpdates(registration) {
     hadController = true;
   });
 
+  // Шукає нову версію на сайті. Знайдена завантажується у фоні, далі — check().
+  function lookForUpdate() {
+    if (Date.now() - lastCheck < UPDATE.checkIntervalMs) return;
+    lastCheck = Date.now();
+    registration.update().catch(() => {}); // немає інтернету
+  }
+
   registration.addEventListener('updatefound', watchInstalling);
   watchInstalling();
   check();
+  lookForUpdate();
 
-  // Застосунок може лишатися відкритим у фоні кілька днів.
+  // Застосунок може лишатися відкритим у фоні кілька днів. Версія, що вже чекає, нагадує про
+  // себе при кожному поверненні, навіть якщо повідомлення закрили.
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden || Date.now() - lastCheck < CHECK_INTERVAL_MS) return;
-    lastCheck = Date.now();
-    registration.update().catch(() => {}); // немає інтернету
+    if (document.hidden) return;
+    check();
+    lookForUpdate();
   });
 }
