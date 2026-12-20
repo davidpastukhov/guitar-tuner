@@ -3,6 +3,7 @@
 #
 #   powershell -ExecutionPolicy Bypass -File tools\pull-recordings.ps1                 # phone over USB (adb)
 #   powershell -ExecutionPolicy Bypass -File tools\pull-recordings.ps1 -From "$env:USERPROFILE\Downloads\Telegram Desktop"
+#   powershell -ExecutionPolicy Bypass -File tools\pull-recordings.ps1 -From "$env:USERPROFILE\Downloads"   # also *.zip from Google Drive
 #
 # Phone: USB debugging on (README, "Perevirka na telefoni"). If adb is missing, Android Platform Tools are
 # downloaded from Google into %LOCALAPPDATA%\Android\platform-tools. Files stay on the phone.
@@ -94,6 +95,21 @@ if ($From) {
     foreach ($file in Get-ChildItem $From -Filter *.wav) {
         $result = Add-Recording $file.FullName $file.Name
         if ($result) { $added += $result }
+    }
+    # Google Drive packs several downloaded files into a zip: take the recordings from inside.
+    foreach ($zip in Get-ChildItem $From -Filter *.zip) {
+        $unpacked = Join-Path $env:TEMP ('tuner-zip-' + [Guid]::NewGuid().ToString('N'))
+        try {
+            Expand-Archive $zip.FullName -DestinationPath $unpacked -Force
+            foreach ($file in Get-ChildItem $unpacked -Recurse -Filter *.wav) {
+                $result = Add-Recording $file.FullName $file.Name
+                if ($result) { $added += $result }
+            }
+        } catch {
+            Write-Host "Could not read $($zip.Name): $($_.Exception.Message)" -ForegroundColor Yellow
+        } finally {
+            Remove-Item -Recurse -Force $unpacked -ErrorAction SilentlyContinue
+        }
     }
 } else {
     $adb = Find-Adb
