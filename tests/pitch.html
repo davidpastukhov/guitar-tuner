@@ -42,11 +42,13 @@
     import { centsBetween, formatCents, nearestIndex, noteFrequency, parseNote } from '../js/tuner/notes.js';
     import { createNoteSwitch } from '../js/tuner/note-switch.js';
     import { createMedianFilter, detectPitch, rms } from '../js/tuner/pitch.js';
+    import { createPitchTracker } from '../js/tuner/pitch-tracker.js';
     import { chooseTuning, currentTuning } from '../js/tuner/tuning-choice.js';
     import { CHORDS, parseFrets } from '../js/chords/chords.js';
     import { INSTRUMENTS } from '../js/tuner/tunings.js';
     import { VISUALIZATIONS } from '../js/tuner/visualizations/index.js';
     import { createCentsSmoother } from '../js/tuner/smoothing.js';
+    import { checkPlain, checkRinging } from './pitch-scenarios.js';
     import { report, showSummary } from './report.js';
 
     const SIZE = 4096;
@@ -583,6 +585,18 @@
       else localStorage.setItem(STORAGE_KEY, savedSettings);
     }
 
+
+    // Справжня гра: щипки, відгук інших струн, шум, мікрофон без низів. Раніше E4 бувала A2, а E2 — B3.
+    for (const { name, shown, wrongShare } of checkRinging(createPitchTracker)) {
+      report(`Відгук: ${name}`, shown > 20 && wrongShare < 0.02, `хибних ${(wrongShare * 100).toFixed(1)} % з ${shown}`);
+    }
+    {
+      const { wrong, missed, latency, cents } = checkPlain(createPitchTracker, INSTRUMENTS);
+      const p95 = (values) => values[Math.floor(values.length * 0.95)];
+      report('Звичайні щипки: усі струни впізнано', wrong === 0 && missed === 0, `хибних ${wrong}, пропущено ${missed}`);
+      report('Звичайні щипки: затримка', p95(latency) < 225, `${Math.round(p95(latency))} мс`);
+      report('Звичайні щипки: точність', p95(cents) < 1, `±${p95(cents).toFixed(2)} цента`);
+    }
     showSummary();
 
     // Генератор тону

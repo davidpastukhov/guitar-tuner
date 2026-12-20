@@ -1,39 +1,51 @@
 // Чи справді зіграно іншу ноту. Чиста логіка без DOM.
 //
-// Від удару по одній струні відгукуються й інші відкриті: E4 збуджує A2, бо її третій обертон —
-// та сама E4. Коли палець глушить E4 перед наступним щипком, мікрофон чує лише відгук A2.
-// Тому стрибок висоти приймаємо швидко тільки після нового удару, а без нього — коли
-// нова висота тримається довго.
+// Стрибок висоти приймаємо швидко тільки після нового удару, а без нього — коли нова висота
+// тримається довго: це може бути відгук інших відкритих струн.
 
 import { centsBetween } from './notes.js';
 
 export function createNoteSwitch({ jumpCents, struckMs, unstruckMs }) {
-  let current = null; // прийнята висота: { frequency, time }
+  // Прийнята висота: { frequency, since }. since — відколи після удару її чути без перерв, або null.
+  let current = null;
   let candidate = null; // інша висота, що чекає підтвердження: { frequency, since }
-  let struckAt = -Infinity;
 
   const isNear = (frequency, other) => Math.abs(centsBetween(frequency, other.frequency)) <= jumpCents;
 
+  /** Чи чути прийняту ноту після останнього удару так довго, що вдарили саме її. */
+  const isConfirmed = (time) => Boolean(current?.since != null && time - current.since >= struckMs);
+
   return {
-    /** Викликати, поки тон після удару по струні не встановився. */
-    strike(time) {
-      struckAt = time;
+    isConfirmed,
+
+    /** Прийнята висота, Гц, або null. */
+    get frequency() {
+      return current?.frequency ?? null;
     },
 
-    /** Повертає 'same' — та сама нота, 'new' — інша, 'wait' — ще не підтверджено. */
-    push(frequency, time) {
+    /** Викликати, поки тон після удару по струні не встановився. */
+    strike() {
+      if (current) current.since = null;
+      candidate = null;
+    },
+
+    /**
+     * Повертає 'same' — та сама нота, 'new' — інша, 'wait' — ще не підтверджено.
+     * isStruck — чи може це бути струна, по якій щойно вдарили.
+     */
+    push(frequency, time, isStruck = true) {
       // Плавна зміна — це кілок, а не інша струна, хоч би як далеко вона зайшла.
       if (current && isNear(frequency, current)) {
-        current = { frequency, time };
+        current = { frequency, since: current.since ?? time };
         candidate = null;
         return 'same';
       }
+      if (current && !isConfirmed(time)) current.since = null; // почуто лише мить
       if (candidate && isNear(frequency, candidate)) candidate.frequency = frequency;
       else candidate = { frequency, since: time };
-      // Після останнього удару попередня нота вже звучала, отже, вдарили саме її.
-      const isEcho = current !== null && current.time >= struckAt;
-      if (time - candidate.since < (isEcho ? unstruckMs : struckMs)) return 'wait';
-      current = { frequency, time };
+      const waitMs = isStruck && !isConfirmed(candidate.since) ? struckMs : unstruckMs;
+      if (time - candidate.since < waitMs) return 'wait';
+      current = candidate;
       candidate = null;
       return 'new';
     },

@@ -1,15 +1,13 @@
 // Тюнер: поєднує мікрофон, визначення ноти, візуалізацію та екран.
 
-import { ATTACK, AUDIO, NOTE_SWITCH, PITCH, SMOOTHING, TUNING } from '../config.js';
+import { AUDIO, SMOOTHING, TUNING } from '../config.js';
 import { saveSettings } from '../settings.js';
 import { COLORS } from '../theme.js';
-import { createAttackDetector } from './attack.js';
 import { createAudioInput } from './audio-input.js';
 import { centsToColor } from './color.js';
 import { createHoldDetector, createReadySignal } from './hold.js';
 import { centsBetween, nearestIndex, noteFrequency } from './notes.js';
-import { createNoteSwitch } from './note-switch.js';
-import { createMedianFilter, detectPitch, rms } from './pitch.js';
+import { createPitchTracker } from './pitch-tracker.js';
 import { createReferenceTone } from './reference-tone.js';
 import { createCentsSmoother } from './smoothing.js';
 import { createTunerUi } from './tuner-ui.js';
@@ -24,10 +22,8 @@ const SILENCE = { note: null, cents: null, color: null };
  */
 export function createTuner(settings, { onTuningOpen, onThemeChange }) {
   const input = createAudioInput();
-  const median = createMedianFilter(SMOOTHING.medianSize);
+  const tracker = createPitchTracker();
   const smoother = createCentsSmoother(SMOOTHING);
-  const attack = createAttackDetector(ATTACK);
-  const noteSwitch = createNoteSwitch(NOTE_SWITCH);
   const hold = createHoldDetector({
     maxCents: TUNING.inTuneCents,
     exitCents: TUNING.readyExitCents,
@@ -54,7 +50,6 @@ export function createTuner(settings, { onTuningOpen, onThemeChange }) {
   let isActive = false; // чи відкрита вкладка тюнера
   let frameId = 0;
   let startedAt = 0; // коли востаннє вмикали мікрофон
-  let lastPitchTime = -Infinity;
   let visualization = null; // модуль поточної візуалізації; null, доки не завантажився
   let visualizationRequest = 0;
   let reading = SILENCE; // що зараз показує візуалізація
@@ -119,13 +114,11 @@ export function createTuner(settings, { onTuningOpen, onThemeChange }) {
 
   // Ціль змінилася: попередній результат її вже не стосується.
   function forgetPitch() {
-    noteSwitch.reset();
-    median.reset();
+    tracker.reset();
     smoother.reset();
     hold.reset();
     readySignal.pause();
     reading = SILENCE;
-    lastPitchTime = -Infinity;
   }
 
   function clearVisualization() {
@@ -236,32 +229,20 @@ export function createTuner(settings, { onTuningOpen, onThemeChange }) {
     }
 
     const { samples, sampleRate } = input.read();
-    const recent = samples.subarray(-Math.round(ATTACK.levelSeconds * sampleRate));
-    const isSettling = attack.push(rms(recent), now);
-    const pitch = detectPitch(samples, sampleRate, PITCH);
+    const { frequency, measured, isSettling, isSilent } = tracker.push(samples, sampleRate, now);
     if (onSound) {
-      onSound({ frequency: pitch?.frequency ?? null, isSettling, time: now });
+      onSound({ frequency: measured, isSettling, time: now });
       visualization?.update(reading);
       return;
     }
-    if (pitch) {
-      lastPitchTime = now;
-      // Одразу після удару й до підтвердження іншої ноти лишаємо попередній показ.
-      if (isSettling) noteSwitch.strike(now);
-      else showIfConfirmed(pitch.frequency, now);
-    } else if (now - lastPitchTime > SMOOTHING.holdMs) {
+    if (isSilent) {
       forgetPitch();
       ui.showSilence();
+    } else if (frequency) {
+      showPitch(frequency, now);
     }
     // Щокадру, навіть без нового значення: стрічка має текти рівномірно.
     visualization?.update(reading);
-  }
-
-  function showIfConfirmed(frequency, now) {
-    const state = noteSwitch.push(frequency, now);
-    if (state === 'wait') return;
-    if (state === 'new') median.reset(); // виміри попередньої ноти
-    showPitch(median.push(frequency), now);
   }
 
   function showPitch(measured, now) {
