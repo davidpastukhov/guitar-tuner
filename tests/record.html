@@ -19,6 +19,8 @@
     .card p { margin: 0 0 12px; }
     button { border: 0; border-radius: 22px; background: #4ade80; color: #14181c; font-weight: 600; }
     button.secondary { background: #3a444b; color: #f2f4f5; }
+    a.button { display: inline-flex; align-items: center; min-height: 44px; margin: 0 8px 8px 0; padding: 0 16px;
+      border-radius: 22px; background: #4ade80; color: #14181c; font-weight: 600; text-decoration: none; }
     button:disabled { opacity: 0.4; }
     #session { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 18px;
       padding: 24px; background: #14181c; text-align: center; }
@@ -50,6 +52,8 @@
 
   <div id="saved" hidden>
     <p id="saved-text"></p>
+    <p class="dim">Якщо файла немає в «Завантаженнях» (буває в Samsung Internet), натисни «Зберегти файл».</p>
+    <a id="download" class="button">Зберегти файл</a>
     <button id="share" class="secondary" hidden>Надіслати файл</button>
   </div>
   <div id="takes"></div>
@@ -71,6 +75,7 @@
     import { createRecording, fileName, TAKES } from './replay/recording.js';
 
     const STORAGE = 'tuner-recorder';
+    const params = new URLSearchParams(location.search);
     const $ = (id) => document.getElementById(id);
     const saved = JSON.parse(localStorage.getItem(STORAGE) ?? '{}');
     const fields = { instrument: $('instrument'), kind: $('kind'), phone: $('phone') };
@@ -111,6 +116,27 @@
     renderTakes();
 
     let session = null;
+    let fileUrl = null;
+
+    /**
+     * Вузол, що віддає семпли мікрофона без змін. AudioWorklet є не скрізь (старі версії Samsung Internet),
+     * тоді — застарілий, але всюдисущий ScriptProcessor. ?legacy — примусово він (для tests/record-check.html).
+     */
+    async function createCapture(context, onChunk) {
+      if (context.audioWorklet && !params.has('legacy')) {
+        try {
+          await context.audioWorklet.addModule('./replay/record-worklet.js');
+          const node = new AudioWorkletNode(context, 'record-processor', { numberOfInputs: 1, numberOfOutputs: 1 });
+          node.port.onmessage = ({ data }) => onChunk(data);
+          return node;
+        } catch (error) {
+          console.warn('AudioWorklet unavailable', error);
+        }
+      }
+      const node = context.createScriptProcessor(4096, 1, 1);
+      node.onaudioprocess = ({ inputBuffer }) => onChunk(inputBuffer.getChannelData(0));
+      return node;
+    }
 
     async function record(take) {
       if (!fields.instrument.value.trim()) {
@@ -125,7 +151,6 @@
         stream = await navigator.mediaDevices.getUserMedia({ audio: MICROPHONE });
         // Як у тюнері (audio-input.js): частота — така, як у телефона.
         context = new AudioContext({ latencyHint: 'interactive' });
-        await context.audioWorklet.addModule('./replay/record-worklet.js');
       } catch (error) {
         stream?.getTracks().forEach((track) => track.stop());
         context?.close();
@@ -133,8 +158,7 @@
         return;
       }
       const recording = createRecording(context.sampleRate);
-      const node = new AudioWorkletNode(context, 'record-processor', { numberOfInputs: 1, numberOfOutputs: 1 });
-      node.port.onmessage = ({ data }) => recording.push(data);
+      const node = await createCapture(context, (chunk) => recording.push(chunk));
       context.createMediaStreamSource(stream).connect(node);
       node.connect(context.destination); // вихід мовчить; без цього браузер може не обробляти вузол
       await context.resume();
@@ -204,11 +228,16 @@
       };
       const name = fileName(meta.instrument, take.id, startedAt);
       const file = new File([recording.toWav(meta)], name, { type: 'audio/wav' });
+      // Одразу зберігаємо; видиме посилання — на випадок, якщо браузер не дав зберегти без дотику.
+      if (fileUrl) URL.revokeObjectURL(fileUrl);
+      fileUrl = URL.createObjectURL(file);
+      const download = $('download');
+      download.href = fileUrl;
+      download.download = name;
       const link = document.createElement('a');
-      link.href = URL.createObjectURL(file);
+      link.href = fileUrl;
       link.download = name;
       link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 
       const minutes = `${Math.floor(recording.seconds / 60)}:${String(Math.round(recording.seconds % 60)).padStart(2, '0')}`;
       $('saved-text').textContent = `Збережено: ${name} (${minutes}).`;

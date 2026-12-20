@@ -27,25 +27,34 @@
 
     const frame = document.getElementById('frame');
     const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-    await new Promise((resolve) => (frame.contentDocument?.readyState === 'complete' ? resolve() : frame.addEventListener('load', resolve)));
-    await sleep(300);
-    const win = frame.contentWindow;
-    const doc = frame.contentDocument;
-
-    // Завантаження файлу перехоплюємо: замість «Завантажень» — сюди.
     const saved = [];
-    win.HTMLAnchorElement.prototype.click = function click() {
-      if (this.download) saved.push({ name: this.download, url: this.href });
-    };
+    let doc = null;
 
-    const set = (id, value) => {
-      const field = doc.getElementById(id);
-      field.value = value;
-      field.dispatchEvent(new win.Event(field.tagName === 'SELECT' ? 'change' : 'input'));
-    };
-    set('instrument', 'check');
-    set('kind', 'guitar');
-    set('phone', 'headless');
+    /** Відкриває записувач у рамці й заповнює поля. Завантаження файлу перехоплюємо: замість «Завантажень» — сюди. */
+    async function openRecorder(src) {
+      if (src) {
+        const loaded = new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
+        frame.src = src;
+        await loaded;
+      } else if (frame.contentDocument?.readyState !== 'complete') {
+        await new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }));
+      }
+      await sleep(300);
+      const win = frame.contentWindow;
+      doc = frame.contentDocument;
+      win.HTMLAnchorElement.prototype.click = function click() {
+        if (this.download) saved.push({ name: this.download, url: this.href });
+      };
+      const set = (id, value) => {
+        const field = doc.getElementById(id);
+        field.value = value;
+        field.dispatchEvent(new win.Event(field.tagName === 'SELECT' ? 'change' : 'input'));
+      };
+      set('instrument', 'check');
+      set('kind', 'guitar');
+      set('phone', 'headless');
+    }
+    await openRecorder();
 
     async function recordTake(index, stopAfterMs) {
       const before = saved.length;
@@ -80,6 +89,10 @@
         const { onsets } = findOnsets(samples, sampleRate);
         report('Звук мікрофона записано (біпи знайдено як удари)', peak > 0.01 && onsets.length >= 2,
           `пік ${peak.toFixed(3)}, ударів ${onsets.length}`);
+        // Якщо браузер не дав зберегти без дотику (Samsung Internet), лишається видима кнопка.
+        const button = doc.getElementById('download');
+        report('Видима кнопка «Зберегти файл»', !doc.getElementById('saved').hidden && button.download === name
+          && button.href.startsWith('blob:'), button.download);
       }
 
       const take3 = TAKES.find(({ id }) => id === '3-noise');
@@ -93,6 +106,18 @@
         report('Запис 3: мітки кроків', steps.length === take3.steps.length && steps[0].at === 0
           && steps.every((step, i) => step.id === take3.steps[i].id && (i === 0 || step.at === steps[i - 1].at + steps[i - 1].seconds)),
         steps.map(({ id, at }) => `${id} ${at}`).join(', '));
+      }
+
+      // Браузер без AudioWorklet (старий Samsung Internet): запис через ScriptProcessor.
+      await openRecorder('./record.html?legacy');
+      const legacy = await recordTake(0, 3000);
+      if (legacy) {
+        const seconds = legacy.samples.length / legacy.sampleRate;
+        const { onsets } = findOnsets(legacy.samples, legacy.sampleRate);
+        report('Без AudioWorklet: звук записано', seconds > 2.3 && seconds < 3.6 && onsets.length >= 2,
+          `${seconds.toFixed(2)} с, ударів ${onsets.length}`);
+      } else {
+        report('Без AudioWorklet: звук записано', false, 'файл не збережено');
       }
     } catch (error) {
       report('Виконання', false, String(error?.stack ?? error));
