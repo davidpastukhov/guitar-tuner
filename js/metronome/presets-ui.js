@@ -172,10 +172,13 @@ export function createPresetsUi({ getTempo, onSelect, onError }) {
   render();
 
   return {
-    /** Темп або розмір змінили вручну: він уже не відповідає вибраній пісні. */
-    clearSelection() {
-      if (selected === null) return;
-      selected = null;
+    /** id вибраної пісні або null. */
+    getSelection: () => selected,
+
+    /** null — темп або розмір змінили вручну, і вони вже не відповідають вибраній пісні. */
+    setSelection(id) {
+      if (selected === id) return;
+      selected = id;
       render();
     },
   };

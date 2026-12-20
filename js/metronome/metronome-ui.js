@@ -3,7 +3,7 @@
 import { METRONOME } from '../config.js';
 
 export function createMetronomeUi({
-  meters, onToggle, onBpmChange, onBpmCommit, onTap, onMeterChange, onSettingsOpen,
+  meters, onToggle, onBpmChange, onBpmCommit, onTap, onTapCancel, onMeterChange, onSettingsOpen,
 }) {
   const meterList = document.getElementById('meter-list');
   const beatList = document.getElementById('beats');
@@ -89,6 +89,8 @@ export function createMetronomeUi({
 
   // pointerdown точніший за click: той спрацьовує, коли палець уже піднято.
   tap.addEventListener('pointerdown', (event) => onTap(event.timeStamp));
+  // Дотик виявився не ударом, а свайпом між вкладками або прокруткою.
+  for (const type of ['swipestart', 'pointercancel']) tap.addEventListener(type, onTapCancel);
   tap.addEventListener('click', (event) => {
     if (event.detail === 0) onTap(event.timeStamp); // клавіатура
   });

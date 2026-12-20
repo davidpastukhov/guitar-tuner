@@ -910,6 +910,7 @@ body.is-minimal {
 .tap-button:disabled {
   opacity: 0.35;
   cursor: default;
+  pointer-events: none; /* дотик дістається рядку під кнопкою, тому свайп можна почати й тут */
 }
 
 .tap-group {

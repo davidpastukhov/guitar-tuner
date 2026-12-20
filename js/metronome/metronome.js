@@ -26,6 +26,7 @@ export function createMetronome(settings) {
   let previewTimer = 0;
   let frameId = 0;
   let upcoming = []; // заплановані удари, які ще не показано
+  let beforeTap = null; // { bpm, song } до останнього «Настукати», щоб його можна було скасувати
 
   const scheduler = createScheduler({
     now: () => context?.currentTime ?? 0,
@@ -44,13 +45,22 @@ export function createMetronome(settings) {
     onBpmChange: changeBpm,
     onBpmCommit: () => saveSettings(settings),
     onTap(time) {
+      beforeTap = { bpm: settings.bpm, song: presets.getSelection() };
       const bpm = tapTempo.tap(time);
       if (bpm === null) return;
       changeBpm(bpm);
       saveSettings(settings);
     },
+    onTapCancel() {
+      if (!beforeTap) return;
+      tapTempo.undo();
+      setBpm(beforeTap.bpm);
+      presets.setSelection(beforeTap.song);
+      beforeTap = null;
+      saveSettings(settings);
+    },
     onMeterChange(id) {
-      presets.clearSelection();
+      presets.setSelection(null);
       setMeter(id);
       saveSettings(settings);
     },
@@ -171,7 +181,7 @@ export function createMetronome(settings) {
   }
 
   function changeBpm(value) {
-    presets.clearSelection();
+    presets.setSelection(null); // темп уже не відповідає вибраній пісні
     setBpm(value);
     ui.showBpm();
   }

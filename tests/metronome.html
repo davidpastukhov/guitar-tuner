@@ -161,6 +161,22 @@
       report(`Tap: ${name}`, String(actual) === String(expected), actual.map(String).join(', '));
     }
 
+    {
+      const tapTempo = createTapTempo(METRONOME.tap);
+      for (const time of [0, 500, 1000, 1200]) tapTempo.tap(time);
+      tapTempo.undo(); // удар о 1200 виявився свайпом
+      const bpm = tapTempo.tap(1500);
+      report('Tap: свайп не псує темп', bpm === 120, String(bpm));
+      tapTempo.tap(9000);
+      tapTempo.undo();
+      const resumed = tapTempo.tap(2000);
+      report('Tap: скасований удар після паузи не скидає попередніх', resumed === 120, String(resumed));
+      const first = createTapTempo(METRONOME.tap);
+      first.tap(0);
+      first.undo();
+      report('Tap: скасований перший удар', first.tap(300) === null, 'темпу ще немає');
+    }
+
     // Пресети. Справжні дані користувача відновлюємо після тестів.
     const { min, max } = METRONOME.bpm;
     report('Вбудовані пресети коректні',

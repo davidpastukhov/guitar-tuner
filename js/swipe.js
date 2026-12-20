@@ -2,7 +2,8 @@
 
 import { NAVIGATION } from './config.js';
 
-// На цих елементах свайп не починається, крім позначених data-swipe (рядки списків, струни).
+// На цих елементах свайп не починається, крім позначених data-swipe (рядки списків, струни,
+// «Старт» і кнопки темпу в метрономі).
 const INTERACTIVE = 'button, input, select, textarea, label, a';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -23,9 +24,10 @@ function canStart({ target, clientX, isPrimary, pointerType }) {
 /**
  * area — де можна почати свайп; getScreen() — елемент, що рухається за пальцем.
  * step: +1 — палець рухається ліворуч, до наступного екрана; −1 — праворуч.
+ * Коли дотик став свайпом, елемент під пальцем отримує подію 'swipestart', а його click скасовано.
  */
 export function setUpSwipe({ area, getScreen, canSwipe, onSwipe }) {
-  let gesture = null; // { id, x, y, time, dx, screen }; screen — лише коли рух горизонтальний
+  let gesture = null; // { id, target, x, y, time, dx, screen }; screen — лише коли рух горизонтальний
   let ignoreClick = false; // click після свайпу не має натискати кнопку під пальцем
 
   function finish(step) {
@@ -64,7 +66,13 @@ export function setUpSwipe({ area, getScreen, canSwipe, onSwipe }) {
     if (gesture) finish(0); // другий палець скасовує свайп
     if (!canStart(event)) return;
     gesture = {
-      id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp, dx: 0, screen: null,
+      id: event.pointerId,
+      target: event.target,
+      x: event.clientX,
+      y: event.clientY,
+      time: event.timeStamp,
+      dx: 0,
+      screen: null,
     };
   });
 
@@ -80,6 +88,7 @@ export function setUpSwipe({ area, getScreen, canSwipe, onSwipe }) {
       }
       gesture.screen = getScreen();
       ignoreClick = true;
+      gesture.target.dispatchEvent(new CustomEvent('swipestart', { bubbles: true }));
     }
     gesture.dx = dx;
     follow();

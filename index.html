@@ -134,16 +134,16 @@
         </div>
         <div class="tap-group">
           <div class="tap-row">
-            <button id="bpm-half" class="tap-button" type="button" aria-label="Удвічі повільніше">÷2</button>
-            <button id="tap" class="tap-button" type="button" aria-describedby="tap-hint">Настукати</button>
-            <button id="bpm-double" class="tap-button" type="button" aria-label="Удвічі швидше">×2</button>
+            <button id="bpm-half" class="tap-button" type="button" data-swipe aria-label="Удвічі повільніше">÷2</button>
+            <button id="tap" class="tap-button" type="button" data-swipe aria-describedby="tap-hint">Настукати</button>
+            <button id="bpm-double" class="tap-button" type="button" data-swipe aria-label="Удвічі швидше">×2</button>
           </div>
           <p id="tap-hint" class="tap-hint">Торкайся «Настукати» в ритм пісні, і метроном сам підбере темп</p>
         </div>
         <p id="metronome-status" class="status" role="status"></p>
       </div>
 
-      <button id="metronome-toggle" class="toggle" type="button">Старт</button>
+      <button id="metronome-toggle" class="toggle" type="button" data-swipe>Старт</button>
 
       <h2 class="presets-title">Пісні</h2>
       <form id="preset-form" class="preset-form">
