@@ -21,7 +21,7 @@ const loaders = {
   },
   async metronome() {
     const { createMetronome } = await import('./metronome/metronome.js');
-    return () => createMetronome(settings, { onThemeChange: changeTheme });
+    return () => createMetronome(settings);
   },
 };
 

@@ -1,10 +1,12 @@
-// Екран налаштувань. Завантажується при першому натисканні шестерні.
+// Екран налаштувань: головні (тюнер і весь застосунок) або лише метронома.
+// Завантажується при першому відкритті.
 
 import { A4, METRONOME, REFERENCE_TONE } from './config.js';
 import { THEMES } from './theme.js';
 import { VISUALIZATIONS } from './tuner/visualizations/index.js';
 
 const dialog = document.getElementById('settings');
+const title = document.getElementById('settings-title');
 const visualizationList = document.getElementById('visualization-list');
 const a4Value = document.getElementById('a4-value');
 const a4Down = document.getElementById('a4-down');
@@ -106,18 +108,19 @@ function showVolume(slider, { min, max }, value, onChange, onCommit) {
   slider.onchange = onCommit;
 }
 
-// Екран спільний, але показує лише розділи поточної вкладки та спільні для всіх (common).
-function show(section) {
-  for (const element of sections) element.hidden = ![section, 'common'].includes(element.dataset.section);
+// Вікно спільне, але показує лише розділи того екрана, з якого його відкрито.
+function show(section, text) {
+  title.textContent = text;
+  for (const element of sections) element.hidden = element.dataset.section !== section;
   if (!dialog.open) dialog.showModal();
 }
 
-/** settings — поточні значення; on…Change викликаються одразу після кожної зміни. */
+/** Головні налаштування. settings — поточні значення; on…Change викликаються одразу після кожної зміни. */
 export function openTunerSettings({
-  settings, onVisualizationChange, onFavoriteChange, onA4Change,
+  settings, onThemeChange, onVisualizationChange, onFavoriteChange, onA4Change,
   onReferenceToneChange, onReferenceVolumeChange, onReferenceVolumeCommit, onVibrationChange,
-  onThemeChange,
 }) {
+  showChoices(themeList, 'theme', THEMES, settings.theme, onThemeChange);
   showChoices(visualizationList, 'visualization', VISUALIZATIONS, settings.visualizationId, onVisualizationChange,
     { id: settings.favoriteVisualizationId, onChange: onFavoriteChange });
   showA4(settings.a4, onA4Change);
@@ -131,18 +134,16 @@ export function openTunerSettings({
     onReferenceVolumeChange, onReferenceVolumeCommit);
   vibration.checked = settings.vibration;
   vibration.onchange = () => onVibrationChange(vibration.checked);
-  showChoices(themeList, 'theme', THEMES, settings.theme, onThemeChange);
-  show('tuner');
+  show('tuner', 'Налаштування');
   // На iPhone вібрації немає, тож і перемикач зайвий.
   if (!navigator.vibrate) document.getElementById('signals').hidden = true;
 }
 
 /** sounds передає метроном, щоб тюнер не завантажував його файлів. */
 export function openMetronomeSettings({
-  settings, sounds, onSoundChange, onVolumeChange, onVolumeCommit, onThemeChange,
+  settings, sounds, onSoundChange, onVolumeChange, onVolumeCommit,
 }) {
   showChoices(soundList, 'sound', sounds, settings.soundId, onSoundChange);
   showVolume(volume, METRONOME.volume, settings.volume, onVolumeChange, onVolumeCommit);
-  showChoices(themeList, 'theme', THEMES, settings.theme, onThemeChange);
-  show('metronome');
+  show('metronome', 'Налаштування метронома');
 }

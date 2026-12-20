@@ -29,6 +29,12 @@
       <circle cx="12" cy="12" r="7" stroke-width="2"/>
       <circle cx="12" cy="12" r="9.5" stroke-width="3" stroke-dasharray="3.73 3.73"/>
     </symbol>
+    <symbol id="sliders" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <path d="M3 5.5h9.5 M18.5 5.5H21 M3 12h2.5 M11.5 12H21 M3 18.5h8 M17 18.5h4"/>
+      <circle cx="15.5" cy="5.5" r="2.5"/>
+      <circle cx="8.5" cy="12" r="2.5"/>
+      <circle cx="14" cy="18.5" r="2.5"/>
+    </symbol>
     <symbol id="pencil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
       <path d="M4 20l1-5L16 4l4 4L9 19z M13.5 6.5l4 4"/>
     </symbol>
@@ -104,7 +110,7 @@
       <header class="top-bar">
         <div id="meter-list" class="modes meters" role="group" aria-label="Розмір такту"></div>
         <button id="metronome-settings-button" class="icon-button" type="button" aria-label="Налаштування метронома">
-          <svg width="28" height="28" aria-hidden="true"><use href="#gear"/></svg>
+          <svg width="28" height="28" aria-hidden="true"><use href="#sliders"/></svg>
         </button>
       </header>
 
@@ -168,9 +174,13 @@
 
   <dialog id="settings" class="settings" aria-labelledby="settings-title">
     <header class="top-bar">
-      <h1 id="settings-title">Налаштування</h1>
+      <h1 id="settings-title"></h1>
       <button id="settings-close" class="icon-button" type="button" aria-label="Закрити">✕</button>
     </header>
+    <fieldset class="options" data-section="tuner">
+      <legend>Тема</legend>
+      <div id="theme-list"></div>
+    </fieldset>
     <fieldset class="options" data-section="tuner">
       <legend>Візуалізація</legend>
       <p class="options-hint">★ відкривається при запуску</p>
@@ -208,10 +218,6 @@
     <fieldset class="options" data-section="metronome">
       <legend>Гучність</legend>
       <input id="volume" class="slider" type="range" aria-label="Гучність">
-    </fieldset>
-    <fieldset class="options" data-section="common">
-      <legend>Тема</legend>
-      <div id="theme-list"></div>
     </fieldset>
   </dialog>
 
