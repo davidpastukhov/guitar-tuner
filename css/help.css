@@ -87,6 +87,27 @@
   height: 28px;
 }
 
+/* Посилання на розділ, якого ще немає. */
+.help-body .help-soon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--text-dim);
+}
+
+.help-soon-link {
+  text-decoration: underline dashed;
+  text-underline-offset: 4px;
+}
+
+.help-soon-badge {
+  padding: 2px 10px;
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 14px;
+}
+
 /* Посилання в тексті: зона дотику більша за рядок. */
 .help-link {
   position: relative;

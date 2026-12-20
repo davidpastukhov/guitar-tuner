@@ -10,6 +10,7 @@ import { createFretboard } from '../ui/fretboard.js';
 import { createStringBoard } from '../ui/string-board.js';
 import { svg } from '../ui/svg.js';
 
+const EXAMPLE_CHORDS = ['C', 'Am']; // мажорний і мінорний; решта — для вкладки «Акорди»
 const EXAMPLE_CENTS = 12; // відхилення на мініатюрах візуалізацій
 
 // Жовтий переходить у червоний посередині між двома останніми точками DEVIATION.
@@ -82,7 +83,8 @@ function tunings(context) {
 function chords(id) {
   return ({ sound, a4 }) => {
     const { timbre, tunings: [{ notes }] } = findInstrument(id);
-    return create('div', 'help-chords', ...CHORDS[id].map(({ name, frets, fingers }) => {
+    const examples = CHORDS[id].filter(({ name }) => EXAMPLE_CHORDS.includes(name));
+    return create('div', 'help-chords', ...examples.map(({ name, frets, fingers }) => {
       const positions = parseFrets(frets);
       const board = createFretboard({
         strings: positions.map((fret, i) => ({ fret, finger: parseFrets(fingers)[i] })),

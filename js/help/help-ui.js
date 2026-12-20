@@ -94,9 +94,18 @@ function createHelp(settings) {
     if (typeof block === 'string') return create('p', '', ...parse(block));
     if (block.title) return create('h2', '', block.title);
     if (block.hint) return create('p', 'help-hint', createIcon(TOUCH_ICON), block.hint);
+    if (block.soon) return createSoon(block.soon);
     if (block.list) return createList('ul', block.list);
     if (block.steps) return createList('ol', block.steps);
     return create('div', 'help-diagram', DIAGRAMS[block.diagram](context));
+  }
+
+  // Розділу ще немає: посилання видно, але воно не діє.
+  function createSoon(text) {
+    const link = create('span', 'help-soon-link', text);
+    link.setAttribute('role', 'link');
+    link.setAttribute('aria-disabled', 'true');
+    return create('p', 'help-soon', link, create('span', 'help-soon-badge', 'скоро'));
   }
 
   const createList = (tag, items) => create(tag, '', ...items.map((text) => create('li', '', ...parse(text))));
