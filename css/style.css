@@ -939,6 +939,17 @@ body.is-minimal {
   color: var(--text-dim);
 }
 
+h2.presets-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* Форма й список — окремі блоки: відступ утричі більший, ніж між піснями. */
+.preset-form + .presets-title {
+  margin-top: 24px;
+}
+
 .preset-form {
   display: grid;
   grid-template-columns: 1fr auto;
