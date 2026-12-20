@@ -2,6 +2,19 @@
 
 import { AUDIO } from '../config.js';
 
+// Обробка голосу спотворює звук струни, тому її вимкнено. Ті самі параметри бере tests/record.html.
+export const MICROPHONE = {
+  echoCancellation: false,
+  noiseSuppression: false,
+  autoGainControl: false,
+  channelCount: 1,
+};
+
+/** Скільки останніх семплів аналізує тюнер у кожному кадрі. */
+export function windowSize(sampleRate) {
+  return 2 ** Math.ceil(Math.log2(AUDIO.windowSeconds * sampleRate));
+}
+
 export function createAudioInput() {
   let context = null;
   let stream = null;
@@ -14,19 +27,12 @@ export function createAudioInput() {
       throw new DOMException('getUserMedia is unavailable', 'SecurityError');
     }
     stop();
-    // Обробка голосу спотворює звук струни, тому її вимкнено.
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: false,
-        noiseSuppression: false,
-        autoGainControl: false,
-        channelCount: 1,
-      },
-    });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: MICROPHONE });
+
     try {
       context = new AudioContext({ latencyHint: 'interactive' });
       analyser = context.createAnalyser();
-      analyser.fftSize = 2 ** Math.ceil(Math.log2(AUDIO.windowSeconds * context.sampleRate));
+      analyser.fftSize = windowSize(context.sampleRate);
       buffer = new Float32Array(analyser.fftSize);
       context.createMediaStreamSource(stream).connect(analyser);
     } catch (error) {

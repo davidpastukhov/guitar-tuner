@@ -1,15 +1,14 @@
 // Тюнер: поєднує мікрофон, визначення ноти, візуалізацію та екран.
 
-import { AUDIO, SMOOTHING, TUNING } from '../config.js';
+import { AUDIO, TUNING } from '../config.js';
 import { saveSettings } from '../settings.js';
 import { COLORS } from '../theme.js';
 import { createAudioInput } from './audio-input.js';
 import { centsToColor } from './color.js';
 import { createHoldDetector, createReadySignal } from './hold.js';
-import { centsBetween, nearestIndex, noteFrequency } from './notes.js';
-import { createPitchTracker } from './pitch-tracker.js';
+import { noteFrequency } from './notes.js';
+import { createReadout } from './readout.js';
 import { createReferenceTone } from './reference-tone.js';
-import { createCentsSmoother } from './smoothing.js';
 import { createTunerUi } from './tuner-ui.js';
 import { currentTuning } from './tuning-choice.js';
 import { VISUALIZATIONS } from './visualizations/index.js';
@@ -22,8 +21,7 @@ const SILENCE = { note: null, cents: null, color: null };
  */
 export function createTuner(settings, { onTuningOpen, onThemeChange }) {
   const input = createAudioInput();
-  const tracker = createPitchTracker();
-  const smoother = createCentsSmoother(SMOOTHING);
+  const readout = createReadout();
   const hold = createHoldDetector({
     maxCents: TUNING.inTuneCents,
     exitCents: TUNING.readyExitCents,
@@ -62,7 +60,7 @@ export function createTuner(settings, { onTuningOpen, onThemeChange }) {
 
   // «Авто» шукає серед струн строю. Вручну й під час калібрування нота може бути будь-якою.
   function updateStrings() {
-    tracker.setStrings(settings.mode === 'manual' || onSound ? null : targets);
+    readout.setStrings(notes, targets, settings.mode !== 'manual' && !onSound);
   }
 
   // Також перераховує частоти після зміни A4.
@@ -121,8 +119,7 @@ export function createTuner(settings, { onTuningOpen, onThemeChange }) {
 
   // Ціль змінилася: попередній результат її вже не стосується.
   function forgetPitch() {
-    tracker.reset();
-    smoother.reset();
+    readout.reset();
     hold.reset();
     readySignal.pause();
     reading = SILENCE;
@@ -237,32 +234,29 @@ export function createTuner(settings, { onTuningOpen, onThemeChange }) {
     }
 
     const { samples, sampleRate } = input.read();
-    const { frequency, measured, isSettling, isSilent, level, growth } = tracker.push(samples, sampleRate, now);
     if (onSound) {
+      const { measured, isSettling, level, growth } = readout.hear(samples, sampleRate, now);
       onSound({ frequency: measured, isSettling, level, growth, time: now });
       visualization?.update(reading);
       return;
     }
-    if (isSilent) {
+    const isManual = settings.mode === 'manual';
+    const { sound, shown } = readout.push(samples, sampleRate, now, isManual ? stringIndex : null);
+    if (sound.isSilent) {
       forgetPitch();
       ui.showSilence();
-    } else if (frequency) {
-      showPitch(frequency, now);
+    } else if (shown) {
+      showPitch(shown, now);
     }
     // Щокадру, навіть без нового значення: стрічка має текти рівномірно.
     visualization?.update(reading);
   }
 
-  function showPitch(measured, now) {
+  /** shown — від readout: { index, cents, frequency }. */
+  function showPitch({ index, cents, frequency }, now) {
     const isManual = settings.mode === 'manual';
-    if (!isManual) {
-      const nearest = nearestIndex(measured, targets);
-      if (nearest !== stringIndex) hold.reset();
-      stringIndex = nearest;
-    }
-    const target = targets[stringIndex];
-    const cents = smoother.push(notes[stringIndex], centsBetween(measured, target), now);
-    const frequency = target * 2 ** (cents / 1200); // щоб Гц і центи збігалися
+    if (index !== stringIndex) hold.reset();
+    stringIndex = index;
     const isFar = isManual && Math.abs(cents) > TUNING.wrongStringCents;
     const color = centsToColor(cents, COLORS.deviation);
     const { isHeld, justHeld } = hold.push(cents, now);

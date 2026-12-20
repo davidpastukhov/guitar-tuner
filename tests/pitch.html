@@ -43,6 +43,7 @@
     import { createNoteSwitch } from '../js/tuner/note-switch.js';
     import { createMedianFilter, detectPitch, rms } from '../js/tuner/pitch.js';
     import { createPitchTracker } from '../js/tuner/pitch-tracker.js';
+    import { createReadout } from '../js/tuner/readout.js';
     import { chooseTuning, currentTuning } from '../js/tuner/tuning-choice.js';
     import { CHORDS, parseFrets } from '../js/chords/chords.js';
     import { INSTRUMENTS } from '../js/tuner/tunings.js';
@@ -613,6 +614,42 @@
     for (const { name, cents } of checkDetuned(createPitchTracker)) {
       report(`Далеко від строю, ${name}: справжня висота`, cents !== null && cents < 2,
         cents === null ? 'не показано' : `±${cents.toFixed(2)} цента`);
+    }
+    try {
+      // Помилку імпорту в tuner.js інші тести не побачили б: вони беруть модулі під ним.
+      report('tuner.js завантажується', typeof (await import('../js/tuner/tuner.js')).createTuner === 'function', 'createTuner');
+    } catch (error) {
+      report('tuner.js завантажується', false, String(error));
+    }
+    {
+      // readout — той самий ланцюжок, що в tuner.js: tracker → найближча струна («Авто») → згладжування.
+      const notes = INSTRUMENTS[0].tunings[0].notes;
+      const targets = notes.map((note) => noteFrequency(note, 440));
+      for (const [mode, index] of [['Авто', null], ['Вручну, E2', 0]]) {
+        const readout = createReadout();
+        readout.setStrings(notes, targets, index === null);
+        const tracker = createPitchTracker();
+        tracker.setStrings(index === null ? targets : null);
+        const smoother = createCentsSmoother(SMOOTHING);
+        let same = true;
+        let last = null;
+        for (let frame = 0; frame < 90; frame++) {
+          const time = frame * 1000 / 60;
+          const samples = tone(frame < 45 ? 112 : 150, 48000, [1, 0.5, 0.3]);
+          const { shown } = readout.push(samples, 48000, time, index);
+          const { frequency } = tracker.push(samples, 48000, time);
+          if (!frequency) {
+            same &&= shown === null;
+            continue;
+          }
+          const chosen = index ?? nearestIndex(frequency, targets);
+          const cents = smoother.push(notes[chosen], centsBetween(frequency, targets[chosen]), time);
+          same &&= shown?.index === chosen && shown.cents === cents;
+          last = shown;
+        }
+        report(`Показ (readout), ${mode}: як у тюнері`, same && last !== null,
+          last ? `${notes[last.index]} ${formatCents(last.cents)}` : 'нічого не показано');
+      }
     }
     {
       const { wrong, missed, latency, cents } = checkPlain(createPitchTracker, INSTRUMENTS);
