@@ -5,23 +5,27 @@
 // вся енергія E2 — у третьому обертоні, тобто на частоті B3.
 // Щоб розрізнити їх, порівнюємо обертони до удару й після нього: від удару гучнішає зіграна струна,
 // а ті, що вже звучали, — ні.
+// Коли стрій відомий (setStrings), шукаємо серед його струн: так видно й ту, якої YIN не чує.
 
-import { ATTACK, HARMONICS, NOTE_SWITCH, PITCH, SMOOTHING } from '../config.js';
+import { ATTACK, HARMONICS, NOTE_SWITCH, PITCH, SMOOTHING, STRING_MATCH } from '../config.js';
 import { createAttackDetector } from './attack.js';
 import { applyWindow, harmonicEnergies, multiplesShare } from './harmonics.js';
 import { createNoteSwitch } from './note-switch.js';
 import { centsBetween } from './notes.js';
 import { createMedianFilter, detectPitch, rms } from './pitch.js';
+import { findPeaks, getSpectrum } from './spectrum.js';
+import { fitPitch, matchString, totalLevel } from './string-match.js';
 
 const sum = (values) => values.reduce((total, value) => total + value, 0);
 
 /** detect — заміна detectPitch, harmonics — параметрів HARMONICS: лише для тестів. */
-export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS } = {}) {
+export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS, match = STRING_MATCH } = {}) {
   const attack = createAttackDetector(ATTACK);
   const noteSwitch = createNoteSwitch(NOTE_SWITCH);
   const median = createMedianFilter(SMOOTHING.medianSize);
-  let recent = []; // звук після того, як установився тон: { sound, level, time }
-  let before = null; // звук перед останнім ударом
+  let strings = null; // частоти струн строю, Гц, або null
+  let recent = []; // звук після того, як установився тон: { sound, spectrum, level, time }
+  let before = null; // такий самий запис перед останнім ударом
   let lastPitchTime = -Infinity;
 
   /** Що додалося до звуку old: енергії обертонів frequency і їхня частка відносно old. */
@@ -35,12 +39,13 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
 
   /** Висота струни, по якій ударили: measured, у кілька разів вища або нижча. null — не видно. */
   function findStruck(sound, sampleRate, measured) {
-    const { gained, growth } = compare(sound, before, sampleRate, measured);
+    const old = before?.sound;
+    const { gained, growth } = compare(sound, old, sampleRate, measured);
     if (growth < harmonics.minGrowth) return null;
     // Нижча: у нових обертонах є й не кратні k, надто серед високих.
     let lowest = { all: harmonics.maxLowerShare, k: 1 };
     for (let k = 2; k <= harmonics.maxLowerRatio && measured / k >= PITCH.minFrequency; k++) {
-      const { all, above } = multiplesShare(compare(sound, before, sampleRate, measured / k).gained, k);
+      const { all, above } = multiplesShare(compare(sound, old, sampleRate, measured / k).gained, k);
       if (all < lowest.all && above < harmonics.aboveShare) lowest = { all, k };
     }
     if (lowest.k > 1) return measured / lowest.k;
@@ -53,13 +58,55 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
     return measured;
   }
 
-  /** Удару не було: висота, у кілька разів вища або нижча за поточну, — це та сама нота з відгуком. */
-  function matchCurrent(measured) {
-    const current = noteSwitch.frequency;
-    if (!current) return measured;
+  /** Висота, у кілька разів вища або нижча за current, — це та сама нота з відгуком. */
+  function matchTo(current, measured) {
+    if (!current || !measured) return measured;
     const ratio = current > measured ? Math.round(current / measured) : 1 / Math.round(measured / current);
     const matched = measured * ratio;
     return Math.abs(centsBetween(matched, current)) <= NOTE_SWITCH.jumpCents ? matched : measured;
+  }
+
+  /** Нота, яку видно в самому лише звуці вимірювання: { frequency, isStruck } або null. */
+  function chooseMeasured(sound, sampleRate, measured, isConfirmed) {
+    if (measured === null) return null;
+    const struck = isConfirmed ? null : findStruck(sound, sampleRate, measured);
+    return { frequency: struck ?? matchTo(noteSwitch.frequency, measured), isStruck: struck !== null };
+  }
+
+  /** Поточна нота, якщо її обертони ще чути, або null. */
+  function follow(peaks) {
+    const { frequency } = noteSwitch;
+    const fit = frequency && fitPitch(peaks, frequency, match);
+    // Випадкові вершини шуму теж збігаються з обертонами, надто з густими в низької струни.
+    const byChance = 2 * match.toleranceHz / frequency;
+    return fit && fit.share >= match.minFollowShare + byChance ? { frequency: fit.frequency, isStruck: false } : null;
+  }
+
+  /** Нота, коли стрій відомий: струна, чиї обертони з'явилися від удару. null — не чути. */
+  function chooseString(spectrum, sound, sampleRate, measured, isConfirmed, time) {
+    const byMeasure = chooseMeasured(sound, sampleRate, measured, isConfirmed);
+    const all = findPeaks(spectrum, match);
+    const isReviewed = !before || time - before.time >= match.reviewMs;
+    if (isConfirmed && isReviewed) return follow(all) ?? byMeasure;
+    const gained = before ? findPeaks(spectrum, { ...match, old: before.spectrum }) : all;
+    const isNew = totalLevel(gained) >= match.minGain * totalLevel(all);
+    if (!isNew) {
+      const current = follow(all);
+      if (current) return current;
+    }
+    const best = matchString(isNew ? gained : all, strings, byMeasure?.frequency ?? null, match);
+    return best ? { frequency: best.frequency, isStruck: true } : byMeasure;
+  }
+
+  /** Чи додалося стільки нового, що це удар, хоч разом і не стало гучніше. */
+  function hasNewNote(sound, spectrum, sampleRate, measured) {
+    const [old] = recent;
+    if (!old) return false;
+    if (strings) {
+      const gained = findPeaks(spectrum, { ...match, old: old.spectrum });
+      return totalLevel(gained) > match.struckGain * totalLevel(findPeaks(old.spectrum, match));
+    }
+    return measured !== null && compare(sound, old.sound, sampleRate, measured).growth > harmonics.struckGrowth;
   }
 
   function reset() {
@@ -69,31 +116,51 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
   }
 
   return {
+    /** Частоти струн строю, Гц, у будь-якому порядку. null — будь-яка нота: режим «Вручну», калібрування. */
+    setStrings(frequencies) {
+      strings = frequencies?.length ? frequencies : null;
+      recent = [];
+      before = null;
+    },
+
     /**
      * Викликати щокадру. Результат: frequency — висота для показу або null, якщо показ не змінюється;
      * measured — висота без перевірок або null; isSettling — тон після удару ще не встановився;
-     * isSilent — давно нічого не чути.
+     * isSilent — давно нічого не чути; level — гучність (RMS); growth — наскільки measured гучніша, ніж до
+     * останнього удару (частка енергії): близько 0 — струна лише догукує, null — ще не відомо.
      */
     push(samples, sampleRate, time) {
       const measured = detect(samples, sampleRate, PITCH)?.frequency ?? null;
       const tail = samples.subarray(-Math.round(ATTACK.levelSeconds * sampleRate));
       const sound = applyWindow(tail);
+      const spectrum = strings && getSpectrum(samples, sampleRate, match.maxHz);
       const level = rms(tail);
 
       recent = recent.filter((item) => time - item.time <= ATTACK.lookbackMs);
-      const isStruck = measured !== null && recent.length > 0
-        && compare(sound, recent[0].sound, sampleRate, measured).growth > harmonics.struckGrowth;
+      const isAudible = measured !== null || level >= PITCH.minRms;
+      const isStruck = isAudible && hasNewNote(sound, spectrum, sampleRate, measured);
       const isSettling = attack.push(level, time, isStruck);
       if (isSettling) {
-        if (recent.length) before = recent.reduce((a, b) => (b.level < a.level ? b : a)).sound;
+        // Ще не визначили ноту, а гучність знову стрибнула: це той самий удар, а не новий.
+        const isSameStrike = strings && before && !noteSwitch.isConfirmed(time) && time - before.time < match.reviewMs;
+        if (recent.length && !isSameStrike) before = recent.reduce((a, b) => (b.level < a.level ? b : a));
         recent = [];
         noteSwitch.strike();
       } else {
-        recent.push({ sound, level, time });
+        recent.push({ sound, spectrum, level, time });
       }
 
-      const result = { frequency: null, measured, isSettling, isSilent: false };
-      if (measured === null) {
+      const growth = measured === null || isSettling
+        ? null : compare(sound, before?.sound, sampleRate, measured).growth;
+      const result = { frequency: null, measured, isSettling, isSilent: false, level, growth };
+      const isConfirmed = noteSwitch.isConfirmed(time);
+      let note = null;
+      if (!isSettling) {
+        note = strings && isAudible
+          ? chooseString(spectrum, sound, sampleRate, measured, isConfirmed, time)
+          : chooseMeasured(sound, sampleRate, measured, isConfirmed);
+      }
+      if (measured === null && note === null) {
         if (time - lastPitchTime <= SMOOTHING.holdMs) return result;
         reset();
         return { ...result, isSilent: true };
@@ -101,12 +168,10 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
       lastPitchTime = time;
       if (isSettling) return result;
 
-      const struck = noteSwitch.isConfirmed(time) ? null : findStruck(sound, sampleRate, measured);
-      const frequency = struck ?? matchCurrent(measured);
-      const state = noteSwitch.push(frequency, time, struck !== null);
+      const state = noteSwitch.push(note.frequency, time, note.isStruck);
       if (state === 'wait') return result;
       if (state === 'new') median.reset(); // виміри попередньої ноти
-      return { ...result, frequency: median.push(frequency) };
+      return { ...result, frequency: median.push(note.frequency) };
     },
 
     /** Забути поточну ноту. */

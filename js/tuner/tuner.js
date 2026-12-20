@@ -60,6 +60,11 @@ export function createTuner(settings, { onTuningOpen, onThemeChange }) {
   let shownInstrument = null;
   let onSound = null; // калібрування: звук іде туди, а не на екран тюнера
 
+  // «Авто» шукає серед струн строю. Вручну й під час калібрування нота може бути будь-якою.
+  function updateStrings() {
+    tracker.setStrings(settings.mode === 'manual' || onSound ? null : targets);
+  }
+
   // Також перераховує частоти після зміни A4.
   function applyTuning() {
     tone.stop();
@@ -67,6 +72,7 @@ export function createTuner(settings, { onTuningOpen, onThemeChange }) {
     notes = tuning.notes;
     timbre = instrument.timbre;
     targets = tuning.notes.map((note) => noteFrequency(note, settings.a4));
+    updateStrings();
     if (instrument !== shownInstrument) {
       // В іншого інструмента струн може бути менше.
       shownInstrument = instrument;
@@ -101,6 +107,7 @@ export function createTuner(settings, { onTuningOpen, onThemeChange }) {
 
   function changeMode(mode) {
     settings.mode = mode;
+    updateStrings();
     ui.setMode(mode, stringIndex);
     forgetPitch();
   }
@@ -178,6 +185,7 @@ export function createTuner(settings, { onTuningOpen, onThemeChange }) {
 
   function setListener(listener) {
     onSound = listener;
+    updateStrings();
     tone.stop();
     forgetPitch();
     if (input.state === 'running') ui.showSilence();
@@ -229,9 +237,9 @@ export function createTuner(settings, { onTuningOpen, onThemeChange }) {
     }
 
     const { samples, sampleRate } = input.read();
-    const { frequency, measured, isSettling, isSilent } = tracker.push(samples, sampleRate, now);
+    const { frequency, measured, isSettling, isSilent, level, growth } = tracker.push(samples, sampleRate, now);
     if (onSound) {
-      onSound({ frequency: measured, isSettling, time: now });
+      onSound({ frequency: measured, isSettling, level, growth, time: now });
       visualization?.update(reading);
       return;
     }

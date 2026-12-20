@@ -97,7 +97,7 @@ function addNoise(samples, level, random) {
 }
 
 /**
- * strikes — [{ note, at (с), db }]: щипки; db — відносно гучного щипка.
+ * strikes — [{ note, at (с), db, shape }]: щипки; db — відносно гучного щипка, shape — якщо інша, ніж у решти.
  * ring — { нота: db }: як від щипка озиваються інші відкриті струни, відносно цього щипка.
  * before — { нота: db }: струни, що вже звучать від самого початку.
  * Палець глушить струну за dampLead с до наступного щипка тієї ж струни.
@@ -131,8 +131,8 @@ function renderScenario({
   };
 
   for (const [note, db] of Object.entries(before)) addRing(note, gainOf(db), 0);
-  strikes.forEach(({ note, at, db = 0 }, index) => {
-    const samples = getNote({ frequency: frequencyOf(note), timbre, seconds: 3, shape });
+  strikes.forEach(({ note, at, db = 0, shape: own = shape }, index) => {
+    const samples = getNote({ frequency: frequencyOf(note), timbre, seconds: 3, shape: own });
     const next = strikes.find((other, i) => i > index && (dampOthers || other.note === note));
     add(samples, gainOf(db) / loudness(samples), at, next ? next.at - dampLead : Infinity, 0.0005);
     for (const [other, ringDb] of Object.entries(ring)) {
@@ -154,10 +154,10 @@ function renderScenario({
   return { samples: total, strikes, tuned };
 }
 
-/** Прогін сигналу кадр за кадром. Повертає кадри: { time, frequency, raw, isSilent }, час у мс. */
-function runTracker(tracker, samples) {
+/** Прогін сигналу кадр за кадром, від start с. Повертає кадри: { time, frequency, raw, isSilent }, час у мс. */
+function runTracker(tracker, samples, start = 0) {
   const frames = [];
-  for (let end = SIZE; end <= samples.length; end += HOP) {
+  for (let end = SIZE + Math.round(start * RATE); end <= samples.length; end += HOP) {
     const time = end / RATE * 1000;
     frames.push({ time, ...tracker.push(samples.subarray(end - SIZE, end), RATE, time) });
   }
@@ -166,22 +166,23 @@ function runTracker(tracker, samples) {
 
 /**
  * Порівняння показаного з зіграним.
- * wrong / shown — кадри, де показано хибну струну, і всі показані кадри;
+ * wrong / shown — кадри, де на екрані хибна струна, і всі враховані кадри, починаючи зі щипка номер first;
+ * wrongAs — які хибні: { 'зіграно → показано': кадри }; missed — щипки, струну яких так і не показано;
  * latency — мс від щипка до першого правильного показу; cents — похибка висоти.
  */
-function score(frames, { strikes, tuned }, notes) {
+function score(frames, { strikes, tuned }, notes, first = 0) {
   const targets = notes.map((note) => noteFrequency(note, 440));
-  const result = { shown: 0, wrong: 0, latency: [], cents: [], missed: 0 };
+  const result = { shown: 0, wrong: 0, latency: [], cents: [], missed: 0, wrongAs: {} };
   let display = null;
   let at = -1;
   let shownBefore = null; // що було на екрані в мить щипка
-  let isAnswered = true;
+  let isAnswered = true; // чи показано струну останнього врахованого щипка
   for (const frame of frames) {
     while (at + 1 < strikes.length && strikes[at + 1].at * 1000 <= frame.time) {
       if (!isAnswered) result.missed++;
       at++;
       shownBefore = display;
-      isAnswered = false;
+      isAnswered = at < first;
     }
     if (frame.isSilent) display = null;
     if (frame.frequency) {
@@ -190,12 +191,14 @@ function score(frames, { strikes, tuned }, notes) {
       // Хибна октава тієї самої струни — теж помилка.
       display = notes[nearest] + (Math.abs(cents) > WRONG_CENTS ? (cents > 0 ? '↑' : '↓') : '');
     }
-    if (at < 0) continue;
+    if (at < Math.max(first, 0)) continue;
     const strike = strikes[at];
     const elapsed = frame.time - strike.at * 1000;
     const isRight = display === strike.note;
     const isOld = !isRight && display === shownBefore && elapsed < OLD_MS;
-    if (!frame.frequency || isOld || elapsed < 60) continue;
+    // Показ не змінюється: хибна струна лишається на екрані.
+    const isStale = !frame.frequency && display && !isRight && elapsed >= OLD_MS;
+    if ((!frame.frequency && !isStale) || isOld || elapsed < 60) continue;
     result.shown++;
     if (isRight) {
       if (!isAnswered) result.latency.push(elapsed);
@@ -203,6 +206,8 @@ function score(frames, { strikes, tuned }, notes) {
       result.cents.push(Math.abs(centsBetween(frame.frequency, tuned[strike.note])));
     } else {
       result.wrong++;
+      const key = `${strike.note} → ${display}`;
+      result.wrongAs[key] = (result.wrongAs[key] ?? 0) + 1;
     }
   }
   if (!isAnswered) result.missed++;
@@ -222,7 +227,11 @@ const open = (notes, db, own = {}) => ({ ...Object.fromEntries(notes.map((note) 
 
 const NO_LOWS = { hz: 250, order: 2 }; // мікрофон, що майже не чує низьких частот
 const IN_TURN = ['A2', 'E4', 'A2', 'E4', 'A2', 'E4'].map((note, i) => ({ note, at: 0.25 + i * 0.9, db: i % 2 ? -6 : 0 }));
+const SECOND_LOUDEST = { harmonics: [0.15, 1, 0.2, 0.5, 0.1, 0.2] }; // парні обертони значно гучніші за непарні
 const THREE_QUIET_E2 = { strikes: repeated('E2', { count: 3, gap: 1.6, quiet: 0 }), level: 0.015 };
+
+/** E4, а через gap с — D3, тихіша на quiet дБ. */
+const e4ThenD3 = (gap, quiet, shape) => [{ note: 'E4', at: 0.25 }, { note: 'D3', at: 0.25 + gap, db: -quiet, shape }];
 
 // E4 показувалась як A2 або E2 (у 3–4 рази нижча), а E2 — як B3 (утричі вища).
 const SCENARIOS = [
@@ -246,21 +255,64 @@ const SCENARIOS = [
     timbre: 'nylon', strikes: repeated('G4', { quiet: -10 }), ring: open(UKULELE, -16) }],
   ['укулеле, тихі C4, відгук усіх', UKULELE, {
     timbre: 'nylon', strikes: repeated('C4', { quiet: -10 }), ring: open(UKULELE, -16) }],
+  // D3 показувалась як E4: октава D3 найближча саме до E4, а суміш двох струн YIN не розрізняє.
+  ['D3, у якої найгучніший другий обертон', GUITAR, {
+    strikes: [1, 2, 3].map((at) => ({ note: 'D3', at: at - 0.75 })), shape: SECOND_LOUDEST }],
+  ['D3 через 1 с після E4, найгучніший другий обертон', GUITAR, { strikes: e4ThenD3(1, 0, SECOND_LOUDEST), ring: open(GUITAR, -30) }],
+  ['D3 зі згасаючою тихішою E4', GUITAR, { strikes: [{ note: 'D3', at: 0.4 }], before: { E4: -8 } }],
+  ['тихіша D3 через 1 с після E4, відгук усіх', GUITAR, {
+    strikes: e4ThenD3(1, 6), ring: open(GUITAR, -22), mic: { hz: 150, order: 2 }, shape: { position: 0.5, hz: 700 } }],
+  ['набагато тихіша D3 через 1 с після E4', GUITAR, { strikes: e4ThenD3(1, 12), ring: open(GUITAR, -30) }],
+  ['тихіша D3 через 2 с після E4, мікрофон без низів', GUITAR, { strikes: e4ThenD3(2, 6), ring: open(GUITAR, -26), mic: NO_LOWS }],
 ];
 
-function run(createTracker, notes, options) {
+/** isAuto — режим «Авто»: тюнер знає стрій. */
+function run(createTracker, notes, options, { isAuto = true, first = 0, start = 0 } = {}) {
   const sound = renderScenario(options);
-  return score(runTracker(createTracker(), sound.samples), sound, notes);
+  const tracker = createTracker();
+  if (isAuto) tracker.setStrings?.(notes.map((note) => noteFrequency(note, 440)));
+  return score(runTracker(tracker, sound.samples, start), sound, notes, first);
 }
 
-/** Складні сценарії: [{ name, shown, wrongShare }] — скільки кадрів показано і частка з хибною струною. */
+/**
+ * Складні сценарії: [{ name, shown, wrongShare, missed }] — скільки кадрів показано, частка з хибною
+ * струною і скільки щипків не впізнано.
+ */
 export function checkRinging(createTracker) {
   return SCENARIOS.map(([name, notes, options]) => {
-    const { wrong, shown } = run(createTracker, notes, {
+    const { wrong, shown, missed } = run(createTracker, notes, {
       seconds: options.strikes.at(-1).at + 0.9, seed: 4, shape: { position: 0.42, hz: 1500 }, ...options,
     });
-    return { name, shown, wrongShare: shown ? wrong / shown : 1 };
+    return { name, shown, wrongShare: shown ? wrong / shown : 1, missed };
   });
+}
+
+/** Умови для checkPairs: gap — с між щипками, previous і next — їхня гучність, дБ. */
+export const PAIR_CONDITIONS = [1, 2].flatMap((gap) => [['однаково гучні', 0, 0], ['попередня тихіша', -6, 0], ['нова тихіша', 0, -6]]
+  .flatMap(([loudness, previous, next]) => [['звичайний мікрофон', null], ['слабкий мікрофон', { hz: 200, order: 2 }]]
+    .map(([name, mic]) => ({ name: `${gap} с, ${loudness}, ${name}`, gap, previous, next, mic }))));
+
+/**
+ * Кожна струна строю після кожної іншої, що ще звучить. Результат: { shown, wrongShare, missed, pairs };
+ * pairs — хибні: ['зіграно → показано: кадрів'], від найчастіших. missed — скільки струн не впізнано.
+ */
+export function checkPairs(createTracker, { notes, timbre }, { gap, previous, next, mic }, seed = 4) {
+  const total = { shown: 0, wrong: 0, missed: 0 };
+  const wrongAs = {};
+  const at = 0.1 + gap;
+  for (const before of notes) {
+    for (const note of notes) {
+      if (note === before) continue;
+      const result = run(createTracker, notes, {
+        strikes: [{ note: before, at: 0.1, db: previous }, { note, at, db: next }], seconds: at + 0.8,
+        timbre, seed, mic, spread: 12, ring: open(notes, -30),
+      }, { first: 1, start: at - 0.5 });
+      for (const key of Object.keys(total)) total[key] += result[key];
+      for (const [pair, count] of Object.entries(result.wrongAs)) wrongAs[pair] = (wrongAs[pair] ?? 0) + count;
+    }
+  }
+  const pairs = Object.entries(wrongAs).sort((a, b) => b[1] - a[1]).map(([pair, count]) => `${pair}: ${count}`);
+  return { shown: total.shown, wrongShare: total.shown ? total.wrong / total.shown : 1, missed: total.missed, pairs };
 }
 
 /** Звичайні щипки кожної струни стандартних строїв: { wrong, missed, latency, cents }; останні два — за зростанням. */
@@ -279,4 +331,18 @@ export function checkPlain(createTracker, instruments) {
   }
   for (const values of [total.latency, total.cents]) values.sort((a, b) => a - b);
   return total;
+}
+
+/** Струна, розстроєна далеко від строю, має показувати справжню висоту: [{ name, cents }] — похибка; null — не показано. */
+export function checkDetuned(createTracker) {
+  return [['D3', -350], ['E4', -250], ['G3', 250], ['E2', -500]].map(([note, detune]) => {
+    const sound = renderScenario({
+      strikes: [{ note, at: 0.25 }], seconds: 1.2, detune: { [note]: detune }, ring: open(GUITAR, -32), seed: 4,
+    });
+    const tracker = createTracker();
+    tracker.setStrings?.(GUITAR.map((name) => noteFrequency(name, 440)));
+    const errors = runTracker(tracker, sound.samples).filter(({ frequency }) => frequency)
+      .map(({ frequency }) => Math.abs(centsBetween(frequency, sound.tuned[note]))).sort((a, b) => a - b);
+    return { name: `${note} ${detune > 0 ? '+' : '−'}${Math.abs(detune)} центів`, cents: errors[Math.floor(errors.length * 0.95)] ?? null };
+  });
 }

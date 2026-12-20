@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Перевірка пар струн</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./tests.css">
+</head>
+<body>
+  <h1>Перевірка пар струн</h1>
+  <p>Кожна струна після кожної іншої, що ще звучить: усі строї. Триває кілька хвилин.</p>
+  <p id="summary">Виконуються…</p>
+  <table>
+    <thead><tr><th>Тест</th><th>Результат</th><th></th></tr></thead>
+    <tbody id="results"></tbody>
+  </table>
+
+  <script type="module">
+    import { INSTRUMENTS } from '../js/tuner/tunings.js';
+    import { PAIR_CONDITIONS } from './pitch-scenarios.js';
+    import { report, showSummary } from './report.js';
+
+    // ?seed=… — інші випадкові розлади й шум; ?tracker=… — інша версія pitch-tracker.js, щоб порівняти.
+    const params = new URLSearchParams(location.search);
+    const seed = Number(params.get('seed') ?? 4);
+    const tracker = new URL(params.get('tracker') ?? '../js/tuner/pitch-tracker.js', location.href).href;
+
+    const jobs = INSTRUMENTS.flatMap(({ name, timbre, tunings }) => tunings.flatMap((tuning) => PAIR_CONDITIONS.map(
+      (condition) => ({ name: `${name} · ${tuning.name}: ${condition.name}`, strings: { notes: tuning.notes, timbre }, condition }))));
+    const results = [];
+    let next = 0;
+
+    function runWorker() {
+      return new Promise((resolve, reject) => {
+        const worker = new Worker('./pairs-worker.js', { type: 'module' });
+        const feed = () => {
+          if (next === jobs.length) {
+            worker.terminate();
+            resolve();
+            return;
+          }
+          const { strings, condition } = jobs[next];
+          worker.postMessage({ id: next++, tracker, strings, condition, seed });
+        };
+        worker.addEventListener('message', ({ data }) => {
+          results[data.id] = data.result;
+          document.getElementById('summary').textContent = `Виконуються… ${Object.keys(results).length} з ${jobs.length}`;
+          feed();
+        });
+        worker.addEventListener('error', reject);
+        feed();
+      });
+    }
+
+    await Promise.all(Array.from({ length: Math.max(1, Math.floor(navigator.hardwareConcurrency / 2)) }, runWorker));
+    results.forEach(({ wrongShare, missed, pairs }, i) => report(jobs[i].name, wrongShare < 0.02 && missed === 0,
+      `хибних ${(wrongShare * 100).toFixed(1)} %, не впізнано: ${missed} ${pairs.slice(0, 5).join('; ')}`));
+    showSummary();
+  </script>
+</body>
+</html>

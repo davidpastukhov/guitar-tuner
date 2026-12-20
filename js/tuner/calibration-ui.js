@@ -24,7 +24,7 @@ function describe({ status: kind, a4, cents }) {
 }
 
 /**
- * listen(onSound) — тюнер віддає звук мікрофона сюди: { frequency, isSettling, time } або null,
+ * listen(onSound) — тюнер віддає звук мікрофона сюди: { frequency, isSettling, level, growth, time } або null,
  * якщо мікрофон недоступний; listen(null) — знову слухає сам. onApply(a4) — «Застосувати».
  */
 export function openCalibration({ listen, onApply }) {

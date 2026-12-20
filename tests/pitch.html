@@ -48,7 +48,8 @@
     import { INSTRUMENTS } from '../js/tuner/tunings.js';
     import { VISUALIZATIONS } from '../js/tuner/visualizations/index.js';
     import { createCentsSmoother } from '../js/tuner/smoothing.js';
-    import { checkPlain, checkRinging } from './pitch-scenarios.js';
+    import { checkCalibration } from './calibration-scenarios.js';
+    import { checkDetuned, checkPairs, checkPlain, checkRinging, PAIR_CONDITIONS } from './pitch-scenarios.js';
     import { report, showSummary } from './report.js';
 
     const SIZE = 4096;
@@ -269,9 +270,9 @@
         const frequency = noteFrequency(note, pitchA4) * 2 ** (detune / 1200);
         for (let t = 0; t < 900; t += 16, time += 16) {
           const wobble = 2 ** (2 * Math.sin(t / 40) / 1200); // ±2 центи, як у живої струни
-          calibration.push({ frequency: frequency * wobble, isSettling: t < 120, time });
+          calibration.push({ frequency: frequency * wobble, isSettling: t < 120, level: 0.1, growth: Infinity, time });
         }
-        for (let t = 0; t < pause; t += 16, time += 16) calibration.push({ frequency: null, isSettling: false, time });
+        for (let t = 0; t < pause; t += 16, time += 16) calibration.push({ frequency: null, isSettling: false, level: 0, growth: null, time });
       }
       return calibration;
     }
@@ -294,6 +295,9 @@
       const { result } = calibrate(played, pitchA4, options);
       const actual = result ? [result.status, result.a4].join(' ').trim() : 'null';
       report(`Калібрування: ${name}`, actual === expected, actual);
+    }
+    for (const { name, played, counted } of checkCalibration(createPitchTracker, [1])) {
+      report(`Калібрування на звуці: ${name}`, counted.every((count) => count === played), `зіграно ${played}, зараховано ${counted}`);
     }
     const around = averageDeviation([48, -49, 50, -48, 49], CALIBRATION.outlierCents);
     report('Калібрування: межа ±50 центів', around.count === 5 && Math.abs(around.cents) > 49, around.cents.toFixed(1));
@@ -595,8 +599,20 @@
 
 
     // Справжня гра: щипки, відгук інших струн, шум, мікрофон без низів. Раніше E4 бувала A2, а E2 — B3.
-    for (const { name, shown, wrongShare } of checkRinging(createPitchTracker)) {
-      report(`Відгук: ${name}`, shown > 20 && wrongShare < 0.02, `хибних ${(wrongShare * 100).toFixed(1)} % з ${shown}`);
+    for (const { name, shown, wrongShare, missed } of checkRinging(createPitchTracker)) {
+      report(`Відгук: ${name}`, shown > 20 && wrongShare < 0.02 && missed === 0,
+        `хибних ${(wrongShare * 100).toFixed(1)} % з ${shown}, не впізнано щипків: ${missed}`);
+    }
+    // Струна після кожної іншої, що ще звучить. Усі строї й умови — tests/pairs.html.
+    for (const { name, timbre, tunings } of INSTRUMENTS) {
+      const condition = PAIR_CONDITIONS.find(({ gap, next, mic }) => gap === 1 && next < 0 && mic);
+      const { wrongShare, missed, pairs } = checkPairs(createPitchTracker, { notes: tunings[0].notes, timbre }, condition);
+      report(`Пари струн, ${name}: ${condition.name}`, wrongShare < 0.02 && missed === 0,
+        `хибних ${(wrongShare * 100).toFixed(1)} %, не впізнано: ${missed} ${pairs.slice(0, 3).join('; ')}`);
+    }
+    for (const { name, cents } of checkDetuned(createPitchTracker)) {
+      report(`Далеко від строю, ${name}: справжня висота`, cents !== null && cents < 2,
+        cents === null ? 'не показано' : `±${cents.toFixed(2)} цента`);
     }
     {
       const { wrong, missed, latency, cents } = checkPlain(createPitchTracker, INSTRUMENTS);

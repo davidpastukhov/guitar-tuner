@@ -23,21 +23,23 @@ export function averageDeviation(deviations, outlierCents) {
 
 /**
  * options — CALIBRATION з config.js; a4 — A4 звідти ж (межі й стандартне значення).
- * Нота зараховується, коли її висота стабільна stableMs. Наступна — після удару, паузи
- * або помітної зміни висоти.
+ * Нота зараховується, коли її висота стабільна stableMs. Один удар — не більше ніж одна нота, і лише
+ * та, що з'явилася від нього. Тому гул інших струн не рахується, хоч би як змінювалася його висота.
  */
-export function createCalibration({ minNotes, maxNotes, stableMs, stableCents, changeCents, gapMs, outlierCents }, a4) {
+export function createCalibration({ minNotes, maxNotes, stableMs, stableCents, minGrowth, minLevelShare, gapMs, outlierCents }, a4) {
   const median = createMedianFilter(5);
   let deviations = []; // відхилення зарахованих нот, центи
   let current = []; // частоти ноти, що звучить
   let startedAt = 0;
   let lastHeard = -Infinity;
-  let isCounted = false; // ноту, що звучить, уже зараховано
+  let peak = 0; // найбільша гучність після останнього удару
+  let loudest = 0; // найбільша гучність зарахованих нот
+  let isExpected = false; // був удар, а ноти після нього ще не зараховано
   let result = null;
 
   function startNote() {
+    median.reset();
     current = [];
-    isCounted = false;
   }
 
   function getResult() {
@@ -48,36 +50,39 @@ export function createCalibration({ minNotes, maxNotes, stableMs, stableCents, c
   }
 
   return {
-    /** frequency — Гц або null (тиша); isSettling — щойно був удар, тон ще не встановився. */
-    push({ frequency, isSettling, time }) {
+    /**
+     * frequency — Гц або null (тиша); isSettling — щойно був удар, тон ще не встановився;
+     * level — гучність; growth — наскільки ця висота гучніша, ніж до удару (з createPitchTracker).
+     */
+    push({ frequency, isSettling, level, growth, time }) {
       if (result) return;
-      if (frequency === null) {
-        if (time - lastHeard > gapMs) {
-          median.reset();
-          startNote();
-        }
-        return;
-      }
-      lastHeard = time;
       if (isSettling) {
-        median.reset();
+        peak = isExpected && !current.length ? Math.max(peak, level) : level;
+        isExpected = true;
         startNote();
         return;
       }
+      if (!isExpected || frequency === null) return;
+      if (time - lastHeard > gapMs) startNote();
+      lastHeard = time;
+      // Нота вже звучить, тому далі цього не перевіряємо: вона природно стихає.
+      if (!current.length && (growth < minGrowth || level < Math.max(peak, loudest) * minLevelShare)) return;
       const value = median.push(frequency);
       if (current.length) {
         const change = Math.abs(centsBetween(value, current[0]));
-        // Зарахована нота може трохи «пливти»: це ще не нова нота.
-        if (change > (isCounted ? changeCents : stableCents)) startNote();
+        if (change > stableCents) {
+          startNote();
+          return;
+        }
       }
       if (!current.length) startedAt = time;
-      if (isCounted) return;
       current.push(value);
       if (time - startedAt < stableMs) return;
       const average = current.reduce((sum, item) => sum + item, 0) / current.length;
       deviations.push(wrap(centsBetween(average, a4.default)));
-      current = [average];
-      isCounted = true;
+      loudest = Math.max(loudest, peak);
+      isExpected = false;
+      startNote();
       result = getResult();
     },
 
@@ -90,7 +95,7 @@ export function createCalibration({ minNotes, maxNotes, stableMs, stableCents, c
 
     /** Нота звучить, але ще не зарахована. */
     get isHearing() {
-      return current.length > 0 && !isCounted;
+      return current.length > 0;
     },
 
     /**
