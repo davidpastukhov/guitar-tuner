@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Самоперевірка прогону записів</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./tests.css">
+</head>
+<body>
+  <h1>Самоперевірка прогону записів</h1>
+  <p>Синтезовані записи з відомими ударами, струнами й висотою проходять через той самий код, що й записувач (WAV), і через
+    розмітку. Метрики перевіряються на підставному «тюнері» з наперед відомими помилками. Триває близько хвилини.</p>
+  <p id="summary">Виконуються…</p>
+  <table>
+    <thead><tr><th>Тест</th><th>Результат</th><th></th></tr></thead>
+    <tbody id="results"></tbody>
+  </table>
+  <h2>Справжній тюнер на синтезованих записах (довідково)</h2>
+  <div id="real"></div>
+
+  <script type="module">
+    import { noteFrequency } from '../js/tuner/notes.js';
+    import { cents } from './replay/dsp.js';
+    import { addMeasure, emptyMeasure, measureFile, TARGETS, toMarkdown } from './replay/metrics.js';
+    import { createRecording, fileName } from './replay/recording.js';
+    import { replayRecording } from './replay/replay.js';
+    import { RATE, synthTakes } from './replay/synth.js';
+    import { decodeWav } from './replay/wav.js';
+    import { report, showSummary } from './report.js';
+
+    const fmt = (value, digits = 2) => (value ?? NaN).toFixed(digits);
+    const yieldToPage = () => new Promise((resolve) => setTimeout(resolve));
+
+    /** Записати синтезований звук тим самим кодом, що й записувач: шматками, як їх дає AudioWorklet. */
+    function recordLikeRecorder(take, kind) {
+      const recording = createRecording(RATE);
+      for (let at = 0; at < take.samples.length; at += 2048) recording.push(take.samples.subarray(at, at + 2048));
+      let at = 0;
+      return recording.toWav({
+        instrument: `synth-${kind}`, kind, tuning: 'standard', notes: take.notes, a4: 440, take: take.take, phone: 'синтез',
+        userAgent: navigator.userAgent, frameHz: 60, startedAt: new Date(0).toISOString(),
+        steps: take.steps?.map(({ id, seconds, count }) => ({ id, at: (at += seconds) - seconds, seconds, count })),
+      });
+    }
+
+    /** Розмічений удар, що відповідає справжньому (±40 мс), або null. */
+    const matchStrike = (strikes, time) => strikes.find((strike) => Math.abs(strike.time - time) <= 0.04) ?? null;
+
+    function checkLabels(name, take, result) {
+      const { strikes, onsets, info } = result;
+      if (take.take === '3-noise') {
+        const ids = result.segments.map(({ id }) => id).join(', ');
+        const chord = result.segments.find(({ id }) => id === 'chord');
+        const mute = result.segments.find(({ id }) => id.startsWith('mute'));
+        report(`${name}: відрізки шумів за мітками`, result.segments.length === take.steps.length + 1 && chord && !chord.count
+          && mute && !mute.count && Math.abs(chord.from - take.steps.find(({ id }) => id === 'chord').at) < 1e-6, ids);
+        return;
+      }
+      const found = take.truth.map((truth) => ({ truth, strike: matchStrike(strikes, truth.at) }));
+      const missed = found.filter(({ strike }) => !strike);
+      const extra = onsets.filter((onset) => !take.truth.some((truth) => Math.abs(truth.at - onset.time) <= 0.04));
+      report(`${name}: усі удари знайдено, зайвих немає`, missed.length === 0 && extra.length === 0,
+        `знайдено ${found.length - missed.length} з ${take.truth.length}, зайвих ${extra.length}`
+        + (missed.length ? `; пропущено: ${missed.map(({ truth }) => fmt(truth.at)).join(', ')}` : '')
+        + (extra.length ? `; зайві: ${extra.map(({ time }) => fmt(time)).join(', ')}` : ''));
+      const timing = found.filter(({ strike }) => strike).map(({ truth, strike }) => Math.abs(strike.time - truth.at) * 1000);
+      report(`${name}: час удару точний`, Math.max(...timing) <= 15, `до ${fmt(Math.max(...timing), 1)} мс`);
+      const doubtful = found.filter(({ strike }) => strike?.doubt);
+      report(`${name}: сумнівних немає`, doubtful.length === 0,
+        doubtful.map(({ truth, strike }) => `${fmt(truth.at)} с: ${strike.doubt}`).join('; ') || '0');
+      const wrong = found.filter(({ truth, strike }) => strike && strike.string !== truth.string);
+      report(`${name}: струну визначено правильно`, wrong.length === 0,
+        wrong.map(({ truth, strike }) => `${fmt(truth.at)} с: ${take.notes[truth.string]} → ${take.notes[strike.string] ?? '—'}`).join('; ')
+        || `${found.length} з ${found.length}`);
+      // Висота: усталена й по ходу звучання (кілок крутять).
+      const steadyErrors = [];
+      const trackErrors = [];
+      for (const { truth, strike } of found) {
+        if (!strike?.steadyHz) continue;
+        const glideEnd = truth.at + (truth.glide?.seconds ?? 0);
+        if (strike.isStable && glideEnd <= truth.at + 0.6) steadyErrors.push(Math.abs(cents(strike.steadyHz, truth.hzAt(truth.at + 1.1))));
+        for (const point of strike.track) trackErrors.push(Math.abs(cents(point.hz, truth.hzAt(point.time))));
+      }
+      const max = (values) => (values.length ? Math.max(...values) : NaN);
+      const p90 = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length * 0.9)];
+      report(`${name}: усталена висота точна`, steadyErrors.length > 0 && max(steadyErrors) <= 1,
+        `до ${fmt(max(steadyErrors))} цента (${steadyErrors.length} ударів)`);
+      report(`${name}: висота по ходу звучання точна`, trackErrors.length > 0 && p90(trackErrors) <= 2 && max(trackErrors) <= 5,
+        `90 % — до ${fmt(p90(trackErrors))}, найбільше ${fmt(max(trackErrors))} цента`);
+      if (take.take === '1-strings') {
+        const strength = found.filter(({ truth, strike }) => strike && truth.strength !== 'normal' && strike.strength !== truth.strength);
+        report(`${name}: сила удару (тихо / сильно)`, strength.length === 0,
+          strength.map(({ truth, strike }) => `${fmt(truth.at)} с: ${truth.strength} → ${strike.strength}`).join('; ') || 'усі');
+      }
+      // Інструмент, стрій, частота кадрів — із метаданих WAV.
+      report(`${name}: метадані`, info.kind === take.kind && info.take === take.take && info.frameHz === 60
+        && info.notes.join() === take.notes.join(), `${info.instrument}, ${info.kind}, ${info.take}, ${info.frameHz} кадрів/с`);
+    }
+
+    /**
+     * Підставний «тюнер»: показує справжню струну з легким тремтінням і робить відомі помилки.
+     * Повертає кадри й очікувані метрики.
+     */
+    function fakeTuner(take, duration, inject) {
+      const targets = take.notes.map((note) => noteFrequency(note, 440));
+      const count = Math.floor(duration * 60);
+      const frames = { time: new Float64Array(count), index: new Int8Array(count).fill(-1), cents: new Float32Array(count).fill(NaN) };
+      for (let n = 0; n < count; n++) {
+        const t = (n + 1) / 60;
+        frames.time[n] = t;
+        const k = take.truth.findLastIndex((truth) => truth.at <= t);
+        if (k < 0) continue;
+        const truth = take.truth[k];
+        const elapsed = t - truth.at;
+        let shown = elapsed >= 0.15 ? truth.string : -1;
+        let value = cents(truth.hzAt(t), targets[truth.string]) + 0.3 * Math.sin(n * 2.3);
+        ({ shown, value } = inject({ k, truth, elapsed, shown, value, t, take }));
+        if (shown >= 0) {
+          frames.index[n] = shown;
+          frames.cents[n] = value;
+        }
+      }
+      return frames;
+    }
+
+    function checkMetrics(name, take, result) {
+      const info = { ...result.info, frameHz: 60 };
+      const n = take.notes.length;
+      if (take.take === '3-noise') {
+        const speech = take.steps.find(({ id }) => id === 'speech').at;
+        const chord = take.steps.find(({ id }) => id === 'chord').at;
+        const frames = fakeTuner({ ...take, truth: [{ at: 0, string: 0, hzAt: () => 100 }] }, result.duration, ({ t }) => ({
+          shown: (t >= speech + 2 && t < speech + 3) || (t >= chord + 0.5 && t < chord + 3) ? 1 : -1, value: 0,
+        }));
+        const m = measureFile(frames, info, { segments: result.segments, onsets: result.onsets });
+        report(`${name}: метрика «нота на шумах»`, m.noise.episodes === 1 && Math.abs(m.noise.seconds - 1) < 0.05,
+          `${m.noise.episodes} раз, ${fmt(m.noise.seconds)} с (очікується 1 раз, 1 с; акорд не рахується)`);
+        return;
+      }
+      // Відомі помилки: удар 1 — інша струна, 5 — сильний удар у червоне, 7 — запізнення 0,5 с, 10 — пропущено,
+      // 11 — посеред звучання інша нота (дві зайві зміни й ще одна хибна струна).
+      const isStrings = take.take === '1-strings';
+      const frames = fakeTuner(take, result.duration, ({ k, elapsed, shown, value }) => {
+        if (k === 1 && elapsed >= 0.3 && elapsed < 0.45) return { shown: (shown + 1) % n, value };
+        if (isStrings && k === 5 && elapsed >= 0.15 && elapsed < 0.35) return { shown, value: 25 };
+        if (k === 7 && elapsed < 0.5) return { shown: -1, value };
+        if (k === 10) return { shown: -1, value };
+        if (k === 11 && elapsed >= 2 && elapsed < 2.3) return { shown: (shown + 2) % n, value };
+        return { shown, value };
+      });
+      const m = measureFile(frames, info, result);
+      const counted = take.truth.length;
+      const maxLatency = Math.max(...m.latencies);
+      const checks = [
+        ['враховано всі удари', m.counted === counted, `${m.counted} з ${counted}`],
+        ['не та струна: 2 удари', m.wrongStrikes === 2, `${m.wrongStrikes}; ${Object.entries(m.wrongAs).map(([p, c]) => `${p}: ${c}`).join(', ')}`],
+        ['зайві перемикання: 2', m.extraSwitches.length === 2, `${m.extraSwitches.length}`],
+        ['пропущено 1 удар', m.missed === 1, `${m.missed}`],
+        ['найбільше запізнення 0,5 с', maxLatency >= 0.48 && maxLatency <= 0.53, `${fmt(maxLatency)} с з ${m.latencies.length} ударів`],
+        ['розкид на стійкому звуці', m.spreads.length > 0 && Math.max(...m.spreads) < 0.3, `до ${fmt(Math.max(...m.spreads))} цента`],
+        ['похибка відносно справжньої висоти', m.errors.length > 0 && Math.max(...m.errors) < 1.5, `до ${fmt(Math.max(...m.errors))} цента`],
+      ];
+      if (isStrings) {
+        const red = m.loud.filter(({ jump }) => jump > 15);
+        checks.push(['сильний удар у червоне: 1', red.length === 1 && Math.abs(red[0].time - take.truth[5].at) < 0.05,
+          `${red.length} з ${m.loud.length} сильних`]);
+      }
+      for (const [check, ok, detail] of checks) report(`${name}: метрика — ${check}`, ok, detail);
+    }
+
+    const real = {};
+    const t0 = performance.now();
+    for (const kind of ['guitar', 'ukulele']) {
+      for (const take of synthTakes(kind)) {
+        await yieldToPage();
+        take.kind = kind;
+        const name = `${kind}, ${take.take}`;
+        const wav = recordLikeRecorder(take, kind);
+        const decoded = decodeWav(wav.slice(0));
+        let maxDiff = 0;
+        for (let i = 0; i < take.samples.length; i++) maxDiff = Math.max(maxDiff, Math.abs(decoded.samples[i] - Math.max(-1, Math.min(1, take.samples[i]))));
+        report(`${name}: WAV туди й назад`, decoded.sampleRate === RATE && decoded.samples.length === take.samples.length
+          && maxDiff < 1 / 16000 && decoded.meta?.take === take.take, `${decoded.samples.length} семплів, похибка ${maxDiff.toExponential(1)}`);
+
+        // ?save — віддати WAV командному рядку (tools/run-tests.ps1 кладе їх у tests/out/files/): ними можна
+        // перевірити tests/replay.html і tools/pull-recordings.ps1.
+        if (new URLSearchParams(location.search).has('save')) {
+          const file = fileName(`synth-${kind}`, take.take, new Date(2026, 0, 1, 12, 0));
+          await fetch(`../__save?name=${encodeURIComponent(file)}`, { method: 'POST', body: wav }).catch(() => {});
+        }
+        const result = replayRecording(wav, `synth-${kind}/${take.take}.wav`);
+        checkLabels(name, take, result);
+        checkMetrics(name, take, result);
+        real[`synth-${kind}`] ??= emptyMeasure();
+        addMeasure(real[`synth-${kind}`], result.measure);
+      }
+    }
+    const table = toMarkdown(real);
+    document.getElementById('real').textContent = table;
+    document.getElementById('real').style.whiteSpace = 'pre-wrap';
+    report('Тривалість', true, `${Math.round((performance.now() - t0) / 1000)} с`);
+    showSummary({ markdown: `## Справжній тюнер на синтезованих записах (довідково)\n\n${table}` });
+  </script>
+</body>
+</html>
