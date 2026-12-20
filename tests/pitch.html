@@ -335,6 +335,7 @@
         [LARGE, ['accent'], ['bg', 'surface', 'tab-pill']],
         [LARGE, ['accent-inverse'], ['text']],
         [LARGE, ['string', 'finger'], ['wood']],
+        [TEXT, ['string', 'finger', 'headstock-text'], ['headstock']],
         [TEXT, ['finger-text'], ['finger']],
       ]) {
         for (const color of colors) {
@@ -495,6 +496,13 @@
         const shapes = element.querySelectorAll('rect, circle, path, .beat').length;
         // Помилка в обчисленнях дала б у розмітці NaN або undefined.
         report(`Довідка: схема ${name}`, shapes > 3 && !/NaN|undefined/.test(element.outerHTML), `фігур: ${shapes}`);
+      }
+      for (const [name, { tunings: [{ notes }] }] of [['guitar', guitar], ['ukulele', ukulele]]) {
+        const played = [];
+        const board = DIAGRAMS[name]({ sound: { playNotes: ([hz]) => played.push(hz) }, a4: 440 });
+        board.querySelectorAll('[role="button"]').forEach((row) => row.dispatchEvent(new MouseEvent('click')));
+        report(`Довідка: дотик до струн, ${name}`, String(played) === String(notes.map((note) => noteFrequency(note, 440))),
+          played.map((hz) => hz.toFixed(0)).join(', '));
       }
     }
 

@@ -32,12 +32,15 @@
   --slider: #f2f4f5; /* повзунок «Шкали»: не має зливатися із зеленою зоною */
   --scale: #7d878e; /* підписи шкали */
 
-  /* Гриф на діаграмах (js/ui/fretboard.js): дерево, світлі струни, зелені пальці. */
+  /* Гриф на діаграмах (js/ui/fretboard.js, string-board.js): дерево, світлі струни, зелені пальці. */
   --wood: #4a3425;
-  --inlay: #6d5442;
+  --headstock: #33231a;
+  --headstock-text: #c9b8a3;
   --fret: #9c8b7b;
   --nut: #e6dccb;
   --string: #efe6d6;
+  --string-shadow: rgba(0, 0, 0, 0.45);
+  --string-winding: rgba(60, 40, 20, 0.5);
   --finger: #4ade80;
   --finger-text: #14181c;
 
@@ -74,10 +77,13 @@
   --scale: #5d6870;
 
   --wood: #7d5738;
-  --inlay: #a98765;
+  --headstock: #54371f;
+  --headstock-text: #e6d6c0;
   --fret: #d8c3a8;
   --nut: #35261b;
   --string: #fff8ea;
+  --string-shadow: rgba(0, 0, 0, 0.45);
+  --string-winding: rgba(60, 40, 20, 0.5);
   --finger: #5ee68f;
   --finger-text: #14181c;
 

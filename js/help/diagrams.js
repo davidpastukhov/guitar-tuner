@@ -7,6 +7,7 @@ import { METERS } from '../metronome/meters.js';
 import { noteFrequency } from '../tuner/notes.js';
 import { INSTRUMENTS } from '../tuner/tunings.js';
 import { createFretboard } from '../ui/fretboard.js';
+import { createStringBoard } from '../ui/string-board.js';
 import { svg } from '../ui/svg.js';
 
 const EXAMPLE_CENTS = 12; // відхилення на мініатюрах візуалізацій
@@ -45,22 +46,27 @@ function createGallery(items, className = '') {
 
 const findInstrument = (id) => INSTRUMENTS.find((item) => item.id === id);
 
+// Що нижча нота, то товща струна: E2 — 6 px, A4 — близько 2. Найнижчі мають обмотку.
+const toThickness = (note) => Math.max(2, 6 - 1.7 * Math.log2(noteFrequency(note, 440) / 82));
+const isWound = (note) => noteFrequency(note, 440) < 180;
+
 function createStrings(instrument, notes, { sound, a4 }, options) {
   const standard = instrument.tunings[0].notes;
-  return createFretboard({
+  return createStringBoard({
     strings: notes.map((note, i) => ({
       note, name: `Струна ${notes.length - i}, ${note}`, isAccent: note !== standard[i],
+      thickness: toThickness(note), isWound: isWound(note),
     })),
     onStringTap: (index) => sound.playNotes([noteFrequency(notes[index], a4)], instrument.timbre),
     ...options,
-  }).element;
+  });
 }
 
 function openStrings(id) {
   return (context) => {
     const instrument = findInstrument(id);
     return createStrings(instrument, instrument.tunings[0].notes, context,
-      { spacing: 50, frets: 3, showNumbers: true, label: `Гриф: ${instrument.name}` });
+      { rowHeight: 44, label: `Струни: ${instrument.name}` });
   };
 }
 
@@ -69,7 +75,7 @@ function tunings(context) {
     create('h2', '', instrument.name),
     ...instrument.tunings.map(({ name, notes }) => create('figure', '',
       create('figcaption', '', name),
-      createStrings(instrument, notes, context, { spacing: 48, frets: 2, fretHeight: 22, label: name }))),
+      createStrings(instrument, notes, context, { rowHeight: 34, label: name }))),
   ]));
 }
 
@@ -79,7 +85,7 @@ function chords(id) {
     return create('div', 'help-chords', ...CHORDS[id].map(({ name, frets, fingers }) => {
       const positions = parseFrets(frets);
       const board = createFretboard({
-        strings: positions.map((fret, i) => ({ name: notes[i], fret, finger: parseFrets(fingers)[i] })),
+        strings: positions.map((fret, i) => ({ fret, finger: parseFrets(fingers)[i] })),
         label: `Аплікатура ${frets}`,
       });
       const played = positions.flatMap((fret, i) => (fret === 'x' ? [] : [i]));

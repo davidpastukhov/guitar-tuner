@@ -6,6 +6,7 @@ import { createHelpSound } from './help-sound.js';
 import { SECTIONS, TOPICS } from './topics.js';
 
 const TITLE = 'Довідка';
+const TOUCH_ICON = 'M9 12.5V5a2 2 0 0 1 4 0v6l4.6 1a2.4 2.4 0 0 1 1.9 2.7L18.6 21H10l-4.6-5.6a1.7 1.7 0 0 1 2.4-2.4L9 14 M5.5 7A5.6 5.6 0 0 1 16.5 7';
 
 // Стилі потрібні лише тут, тому при запуску застосунку не вантажаться.
 const styles = document.createElement('link');
@@ -88,10 +89,11 @@ function createHelp(settings) {
     title.focus({ preventScroll: true });
   }
 
-  // Текст: **виділене** і [посилання](id теми). Блок: рядок, { title }, { list } або { diagram }.
+  // Текст: **виділене** і [посилання](id теми). Блоки описано в topics.js.
   function createBlock(block, context) {
     if (typeof block === 'string') return create('p', '', ...parse(block));
     if (block.title) return create('h2', '', block.title);
+    if (block.hint) return create('p', 'help-hint', createIcon(TOUCH_ICON), block.hint);
     if (block.list) return createList('ul', block.list);
     if (block.steps) return createList('ol', block.steps);
     return create('div', 'help-diagram', DIAGRAMS[block.diagram](context));

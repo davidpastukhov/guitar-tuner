@@ -70,6 +70,23 @@
   stroke-linejoin: round;
 }
 
+/* Підказка: схеми нижче можна торкатися. */
+.help-body .help-hint {
+  padding: 10px 16px 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1.5px solid var(--accent);
+  border-radius: 14px;
+  font-weight: 600;
+}
+
+.help-hint .help-icon {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+
 /* Посилання в тексті: зона дотику більша за рядок. */
 .help-link {
   position: relative;
