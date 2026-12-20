@@ -168,7 +168,6 @@
 
     for (const { name: instrument, timbre, tunings } of INSTRUMENTS) {
       report(`${instrument}: тембр існує`, timbre in PLUCK.timbres, timbre);
-      const { leadSeconds } = PLUCK.timbres[timbre].touch; // нота починається після шурхоту пальця
       const toneNotes = [...new Set(tunings.flatMap(({ notes }) => notes))];
       for (const sampleRate of [44100, 48000]) {
         for (const note of toneNotes) {
@@ -181,7 +180,7 @@
             const frequency = noteFrequency(note, a4);
             const samples = await recordPluck({ frequency, timbre }, sampleRate);
             for (const seconds of [0.1, 0.5, 1]) {
-              const from = Math.round((leadSeconds + seconds) * sampleRate);
+              const from = Math.round(seconds * sampleRate);
               const pitch = detectPitch(samples.subarray(from, from + SIZE), sampleRate, PITCH);
               if (pitch) worst = Math.max(worst, Math.abs(centsBetween(pitch.frequency, frequency)));
               else isFound = false;
@@ -204,14 +203,35 @@
       }
     }
 
-    // Шурхіт пальця чути до самої ноти, і він тихіший за неї.
-    for (const { name: instrument, timbre } of INSTRUMENTS) {
-      const { leadSeconds } = PLUCK.timbres[timbre].touch;
-      const samples = await recordPluck({ frequency: 196, timbre }, 48000);
-      const loudest = (from, to) => samples.subarray(from * 48000, to * 48000)
-        .reduce((max, sample) => Math.max(max, Math.abs(sample)), 0);
-      const share = loudest(0, leadSeconds) / loudest(leadSeconds, 0.2);
-      report(`${instrument}: шурхіт пальця перед нотою`, share > 0.02 && share < 0.25, `${(share * 100).toFixed(0)} % гучності`);
+    // Щипок без шурхоту. Шум — те, чим перші 60 мс відрізняються від себе ж через один період, вище
+    // 700 Гц: там його не ховає низький тон. Порівнюємо з обертонами самої ноти в тій самій смузі.
+    function attackNoise(samples, sampleRate, frequency) {
+      const keep = Math.exp(-2 * Math.PI * 700 / sampleRate);
+      const high = Float64Array.from(samples);
+      for (let pass = 0; pass < 2; pass++) {
+        let low = 0;
+        for (let i = 0; i < high.length; i++) {
+          low = (1 - keep) * high[i] + keep * low;
+          high[i] -= low;
+        }
+      }
+      const period = sampleRate / frequency;
+      const whole = Math.floor(period);
+      const share = period - whole;
+      const at = (seconds) => Math.round(seconds * sampleRate);
+      const start = at(0.004);
+      const rough = Float64Array.from({ length: at(0.06) - start }, (_, n) => {
+        const i = start + n;
+        return high[i] - (1 - share) * high[i + whole] - share * high[i + whole + 1];
+      });
+      return rms(rough) / Math.SQRT2 / rms(high.subarray(at(0.06), at(0.16)));
+    }
+    for (const { name: instrument, timbre, tunings } of INSTRUMENTS) {
+      for (const note of tunings[0].notes) {
+        const frequency = noteFrequency(note, 440);
+        const noisiness = attackNoise(await recordPluck({ frequency, timbre }, 48000), 48000, frequency);
+        report(`Еталон, ${instrument} ${note}: щипок без шурхоту`, noisiness < 0.18, `${(noisiness * 100).toFixed(0)} %`);
+      }
     }
 
     // Калібрування. Ноти [назва, розлад у центах] звучать по черзі: 0,9 с звуку, 0,3 с тиші.

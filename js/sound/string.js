@@ -4,8 +4,8 @@
 // Втрати гасять високі обертони швидше за основний тон, дисперсія робить їх трохи вищими за
 // кратні (жорстка сталь), а дробова затримка доводить період до точного значення.
 
-/** Параметр струни, що залежить від її висоти: { value, atHz, power } з config.js. */
-function scale({ value, atHz, power }, frequency) {
+/** Параметр, що залежить від висоти струни: { value, atHz, power } з config.js. */
+export function scale({ value, atHz, power }, frequency) {
   return value * (frequency / atHz) ** power;
 }
 
@@ -63,23 +63,25 @@ export function createNoise(seed) {
 }
 
 /**
- * Перший період коливання. Струну відтягнуто в точці position (частка довжини): звідси провали
- * в спектрі, як у справжнього щипка. Шум — тертя пальця або медіатора, hz — м'якість дотику.
+ * Перший період коливання. Щипок відтягує струну трикутником із вершиною в точці position (частка
+ * довжини) і відпускає. Корпус чує силу на підставці, тобто нахил цього трикутника: крутий короткий
+ * бік і пологий довгий. Звідси провали в спектрі, як у справжнього щипка. Подушечка пальця округлює
+ * вершину: це фільтр низьких частот softness. noise — домішка тертя, крізь той самий фільтр.
  */
-function createExcitation(length, sampleRate, { position, hz, noise }) {
-  const edge = Math.max(1, Math.round(length * position));
-  const share = edge / length;
+function createExcitation(length, { sampleRate, frequency, position, pluck }) {
+  const peak = Math.max(1, Math.round(length * position));
+  const triangle = (i) => (i < peak ? i / peak : (length - i) / (length - peak));
   const random = createNoise(7);
   const rough = Float64Array.from({ length }, random);
-  const smooth = Math.exp(-2 * Math.PI * hz / sampleRate);
+  const smooth = Math.exp(-2 * Math.PI * scale(pluck.softness, frequency) / sampleRate);
   const period = new Float64Array(length);
   let first = 0;
   let second = 0;
   // Перше коло лише розганяє фільтр, щоб період замикався без стрибка.
   for (let i = 0; i < 2 * length; i++) {
     const at = i % length;
-    const pulse = at < edge ? 1 - share : -share;
-    const x = pulse + noise * (rough[at] - rough[(at + length - edge) % length]);
+    const slope = peak * (triangle(at + 1) - triangle(at));
+    const x = slope + pluck.noise * (rough[at] - rough[(at + length - peak) % length]);
     first = (1 - smooth) * x + smooth * first;
     second = (1 - smooth) * first + smooth * second;
     period[at] = second;
@@ -88,7 +90,7 @@ function createExcitation(length, sampleRate, { position, hz, noise }) {
 }
 
 /** Додає до output одну площину коливання струни. */
-function addPlane(output, { frequency, sampleRate, decaySeconds, gain, string }) {
+function addPlane(output, { frequency, sampleRate, decaySeconds, gain, string, pluck }) {
   const w = 2 * Math.PI * frequency / sampleRate;
   const loss = createLoss({ frequency, sampleRate, damping: string.damping, w });
   const { c: spread, delay: spreadDelay } = createDispersion({ frequency, sampleRate, w, ...string.dispersion });
@@ -102,7 +104,7 @@ function addPlane(output, { frequency, sampleRate, decaySeconds, gain, string })
   // Основний тон стихає на 60 дБ за decaySeconds.
   const feedback = Math.min(0.99999, 10 ** (-3 / (frequency * decaySeconds)) / loss.gain);
 
-  const line = createExcitation(length, sampleRate, string.pluck);
+  const line = createExcitation(length, { sampleRate, frequency, position: string.position, pluck });
   const { stages } = string.dispersion;
   const inputs = new Float64Array(stages + 1);
   const outputs = new Float64Array(stages + 1);
@@ -125,16 +127,16 @@ function addPlane(output, { frequency, sampleRate, decaySeconds, gain, string })
 }
 
 /**
- * Коливання струни без корпусу. string — розділ string тембру з config.js.
+ * Коливання струни без корпусу. string — розділ string тембру, pluck — спосіб щипка з config.js.
  * Струна коливається у двох площинах: одна стихає швидше, і вони трохи розстроєні, тому звук
  * спершу спадає швидко, далі повільно, і ледь помітно «дихає».
  */
-export function renderString({ frequency, sampleRate, length, string }) {
+export function renderString({ frequency, sampleRate, length, string, pluck }) {
   const output = new Float64Array(length);
   const decaySeconds = scale(string.decay, frequency);
   for (const { gain, cents, decay } of string.planes) {
     addPlane(output, {
-      frequency: frequency * 2 ** (cents / 1200), sampleRate, decaySeconds: decaySeconds * decay, gain, string,
+      frequency: frequency * 2 ** (cents / 1200), sampleRate, decaySeconds: decaySeconds * decay, gain, string, pluck,
     });
   }
   return output;

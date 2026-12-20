@@ -24,17 +24,14 @@ function addResonance(output, input, sampleRate, { hz, q, gain }) {
   }
 }
 
-/**
- * Струна → звук інструмента. knock — легкий стук щипка по корпусу: { level, seconds }.
- * start — семпл, у якому струну зірвано.
- */
-export function addBody(samples, sampleRate, { modes, knock }, start) {
+/** Струна → звук інструмента. knock — легкий стук щипка по корпусу: { level, seconds }. */
+export function addBody(samples, sampleRate, { modes }, knock) {
   const struck = Float64Array.from(samples);
   const random = createNoise(11);
   const length = Math.round(knock.seconds * sampleRate);
   let peak = 0;
-  for (let i = 0; i < length; i++) peak = Math.max(peak, Math.abs(samples[start + i]));
-  for (let i = 0; i < length; i++) struck[start + i] += knock.level * peak * random() * (1 - i / length) ** 2;
+  for (let i = 0; i < length; i++) peak = Math.max(peak, Math.abs(samples[i]));
+  for (let i = 0; i < length; i++) struck[i] += knock.level * peak * random() * (1 - i / length) ** 2;
   const output = Float64Array.from(samples);
   for (const mode of modes) addResonance(output, struck, sampleRate, mode);
   return output;

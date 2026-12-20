@@ -1,16 +1,15 @@
-// Звук щипка струни: палець → струна → корпус → кімната. Усі параметри — PLUCK у config.js.
+// Звук щипка струни: струна → корпус → кімната. Усі параметри — PLUCK у config.js.
 
 import { PLUCK } from '../config.js';
 import { addBody, addRoom } from './body.js';
-import { renderString } from './string.js';
-import { addTouch } from './touch.js';
+import { renderString, scale } from './string.js';
 
 // Готові ноти: повторний дотик звучить одразу, без обчислень.
 const cache = new Map();
 
 /** Плавні початок і кінець, щоб не було клацання й обриву, та однакова найбільша гучність. */
-function finish(samples, sampleRate) {
-  const fadeIn = PLUCK.fadeInSeconds * sampleRate;
+function finish(samples, sampleRate, attackSeconds) {
+  const fadeIn = attackSeconds * sampleRate;
   const fadeOut = PLUCK.fadeOutSeconds * sampleRate;
   const last = samples.length - 1;
   const result = new Float32Array(samples.length);
@@ -26,12 +25,12 @@ function finish(samples, sampleRate) {
 
 /** Готовий звук ноти частотою frequency, Гц. timbre — ключ PLUCK.timbres. Чиста функція. */
 export function renderPluck({ frequency, sampleRate, timbre = PLUCK.defaultTimbre }) {
-  const { touch, string, body, room } = PLUCK.timbres[timbre];
-  const lead = Math.round(touch.leadSeconds * sampleRate); // палець торкається струни раніше, ніж вона звучить
-  const length = Math.round(PLUCK.seconds * sampleRate) - lead;
-  const dry = renderString({ frequency, sampleRate, length, string });
-  const touched = addTouch(dry, sampleRate, frequency, { ...touch, lead });
-  return finish(addRoom(addBody(touched, sampleRate, body, lead), sampleRate, room), sampleRate);
+  const { string, body, room } = PLUCK.timbres[timbre];
+  const pluck = PLUCK.plucks[PLUCK.defaultPluck];
+  const length = Math.round(PLUCK.seconds * sampleRate);
+  const dry = renderString({ frequency, sampleRate, length, string, pluck });
+  const wet = addRoom(addBody(dry, sampleRate, body, pluck.knock), sampleRate, room);
+  return finish(wet, sampleRate, scale(pluck.attack, frequency));
 }
 
 function getSamples(options) {
