@@ -632,6 +632,17 @@ main {
   font-weight: 700;
 }
 
+/* Хрестик лишається на місці, коли довге вікно гортають; тло відділяє його від тексту. */
+.sheet .sheet-close {
+  position: sticky;
+  top: -16px; /* відлік — від внутрішнього відступу вікна */
+  z-index: 1;
+  float: right;
+  margin: -16px -16px 0 8px;
+  border-radius: 50%;
+  background: var(--surface);
+}
+
 .sheet-row {
   margin-top: 8px;
   display: flex;

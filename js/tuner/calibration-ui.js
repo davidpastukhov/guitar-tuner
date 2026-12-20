@@ -1,6 +1,7 @@
 // Вікно «Підлаштуватися під інший інструмент». Завантажується при першому відкритті.
 
 import { A4, CALIBRATION } from '../config.js';
+import { setUpClosing } from '../info.js';
 import { createCalibration } from './calibration.js';
 import { formatCents } from './notes.js';
 
@@ -73,7 +74,7 @@ export function openCalibration({ listen, onApply }) {
     dialog.close();
   };
   retry.onclick = start;
-  document.getElementById('calibration-cancel').onclick = () => dialog.close();
+  setUpClosing(dialog);
   dialog.onclose = () => listen(null); // і після жесту «Назад»
   dialog.showModal();
   start();

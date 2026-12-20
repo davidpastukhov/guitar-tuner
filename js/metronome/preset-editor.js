@@ -1,6 +1,7 @@
 // Вікно редагування пісні: назва, автор, темп, розмір.
 
 import { METRONOME } from '../config.js';
+import { setUpClosing } from '../info.js';
 import { METERS } from './meters.js';
 
 export function createPresetEditor() {
@@ -32,7 +33,7 @@ export function createPresetEditor() {
   bpm.addEventListener('input', updateButtons);
   half.addEventListener('click', () => scale(0.5));
   double.addEventListener('click', () => scale(2));
-  document.getElementById('preset-edit-cancel').addEventListener('click', () => dialog.close());
+  setUpClosing(dialog);
 
   return {
     /**

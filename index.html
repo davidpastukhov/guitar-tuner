@@ -235,6 +235,7 @@
   </dialog>
 
   <dialog id="cents-info" class="sheet" aria-labelledby="cents-info-title">
+    <button class="icon-button sheet-close" type="button" data-close aria-label="Закрити">✕</button>
     <h2 id="cents-info-title" tabindex="-1" autofocus>Що таке цент?</h2>
     <p>Цент — це дуже маленький крок висоти звуку: <strong>сота частина півтону</strong>. Від одного ладу гітари до сусіднього — рівно 100 центів.</p>
     <p>Тюнер показує, на скільки центів струна відійшла від потрібної ноти:</p>
@@ -281,6 +282,7 @@
   </dialog>
 
   <dialog id="tap-info" class="sheet" aria-labelledby="tap-info-title">
+    <button class="icon-button sheet-close" type="button" data-close aria-label="Закрити">✕</button>
     <h2 id="tap-info-title" tabindex="-1" autofocus>Як працює «Настукати»</h2>
     <p>Увімкни пісню й торкайся кнопки рівно на кожну долю — так, як тупаєш ногою під музику. У розмірі 6/8 — на кожну з шести восьмих.</p>
     <ul>
@@ -296,6 +298,7 @@
   </dialog>
 
   <dialog id="calibration" class="sheet" aria-labelledby="calibration-title">
+    <button class="icon-button sheet-close" type="button" data-close aria-label="Закрити">✕</button>
     <h2 id="calibration-title" tabindex="-1" autofocus>Підлаштуватися під інший інструмент</h2>
     <p id="calibration-text" role="status"></p>
     <div id="calibration-notes" class="calibration-notes" aria-hidden="true"></div>
@@ -303,11 +306,12 @@
     <button id="calibration-apply" class="sheet-main" type="button" hidden>Застосувати</button>
     <button id="calibration-retry" class="sheet-main" type="button" hidden>Спробувати ще раз</button>
     <div class="sheet-row">
-      <button id="calibration-cancel" type="button">Скасувати</button>
+      <button type="button" data-close>Скасувати</button>
     </div>
   </dialog>
 
   <dialog id="preset-editor" class="sheet" aria-labelledby="preset-editor-title">
+    <button class="icon-button sheet-close" type="button" data-close aria-label="Закрити">✕</button>
     <h2 id="preset-editor-title" tabindex="-1" autofocus>Змінити пісню</h2>
     <form id="preset-editor-form">
       <label class="field">Назва
@@ -328,7 +332,7 @@
       <button class="sheet-main" type="submit">Зберегти</button>
       <div class="sheet-row">
         <button id="preset-edit-extra" type="button"></button>
-        <button id="preset-edit-cancel" type="button">Скасувати</button>
+        <button type="button" data-close>Скасувати</button>
       </div>
     </form>
   </dialog>
