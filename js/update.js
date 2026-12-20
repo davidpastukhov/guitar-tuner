@@ -12,7 +12,6 @@ export function watchForUpdates(registration) {
 
   function setVisible(visible) {
     banner.hidden = !visible;
-    document.body.classList.toggle('has-update', visible);
   }
 
   // Нова версія завантажена повністю й чекає. Без controller це перше встановлення.

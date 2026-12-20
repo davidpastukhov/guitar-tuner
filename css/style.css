@@ -2,12 +2,12 @@
   color-scheme: dark;
   --bg: #14181c;
   --surface: #232a30;
+  --tab-bar: #2b343b; /* трохи світліше за --surface, щоб поля під вкладками не зливалися з ними */
+  --divider: rgba(242, 244, 245, 0.12);
   --text: #f2f4f5;
   --text-dim: #9aa4ab;
   --accent: #4ade80;
   --first-beat: #facc15;
-  --update-height: 0px;
-  --tabs-height: calc(60px + env(safe-area-inset-bottom));
 }
 
 * {
@@ -32,8 +32,18 @@ button:active:not(:disabled) {
   outline: none;
 }
 
+/* Застосунок займає рівно висоту вікна, а гортається лише вміст main. Не 100dvh:
+   Chrome на Android після запуску може повідомити завелике значення, і вкладки з'їжджали б. */
+html,
+body {
+  height: 100%;
+}
+
 body {
   margin: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: var(--bg);
   color: var(--text);
   font-family: system-ui, sans-serif;
@@ -51,8 +61,17 @@ button {
   outline-offset: 2px;
 }
 
+main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
 .screen {
-  min-height: calc(100dvh - var(--tabs-height) - var(--update-height));
+  flex: 1 0 auto; /* не нижчий за main, але може бути вищим: тоді main гортається */
+  width: 100%;
   max-width: 560px;
   margin: 0 auto;
   padding: max(16px, env(safe-area-inset-top)) 16px 12px;
@@ -273,7 +292,7 @@ button {
 .settings {
   width: 100%;
   max-width: none;
-  height: 100dvh;
+  height: 100%;
   max-height: none;
   margin: 0;
   padding: 0 max(16px, calc(50% - 264px)) 24px;
@@ -510,12 +529,9 @@ body.is-minimal {
 }
 
 /* Повідомлення про нову версію */
-.has-update {
-  --update-height: calc(56px + env(safe-area-inset-top));
-}
-
 .update {
-  height: var(--update-height);
+  flex: none;
+  height: calc(56px + env(safe-area-inset-top));
   padding: env(safe-area-inset-top) 4px 0 16px;
   display: flex;
   align-items: center;
@@ -538,15 +554,15 @@ body.is-minimal {
 
 /* Вкладки внизу екрана */
 .tabs {
-  position: sticky;
-  bottom: 0;
-  height: var(--tabs-height);
+  flex: none;
+  height: calc(60px + env(safe-area-inset-bottom));
   padding-bottom: env(safe-area-inset-bottom);
   display: flex;
-  background: var(--surface);
+  background: var(--tab-bar);
 }
 
 .tab {
+  position: relative;
   flex: 1;
   background: none;
   color: var(--text-dim);
@@ -556,6 +572,17 @@ body.is-minimal {
 .tab[aria-pressed="true"] {
   color: var(--text);
   box-shadow: inset 0 3px var(--accent);
+}
+
+/* Тонка перегородка між вкладками. */
+.tab + .tab::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 30%;
+  width: 1px;
+  height: 40%;
+  background: var(--divider);
 }
 
 /* Метроном */
