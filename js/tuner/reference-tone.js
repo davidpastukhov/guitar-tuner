@@ -38,8 +38,9 @@ export function createReferenceTone({ onEnd }) {
       return isActive;
     },
 
-    /** Викликати з обробника дотику: інакше браузер не дозволить звук. volume — відсотки. */
-    async play({ frequency, volume }) {
+    /** Викликати з обробника дотику: інакше браузер не дозволить звук.
+     *  timbre — звучання інструмента; volume — відсотки. */
+    async play({ frequency, timbre, volume }) {
       const current = ++run;
       isActive = true;
       clearTimeout(timer);
@@ -56,7 +57,7 @@ export function createReferenceTone({ onEnd }) {
         const [{ playPluck }] = await Promise.all([import('../sound/pluck.js'), context.resume()]);
         if (current !== run) return;
         volumeNode.gain.value = toGain(volume);
-        voice = playPluck(context, volumeNode, context.currentTime + REFERENCE_TONE.startDelay, { frequency });
+        voice = playPluck(context, volumeNode, context.currentTime + REFERENCE_TONE.startDelay, { frequency, timbre });
         finishAfterTone();
       } catch (error) {
         console.error(error);

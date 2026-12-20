@@ -1,11 +1,13 @@
 // Інструменти та їхні строї — лише дані.
 // Ноти — від верхньої на грифі струни до нижньої (у гітари від 6-ї до 1-ї).
+// timbre — звучання еталонного тону: ключ PLUCK.timbres у js/config.js.
 // Перший інструмент і перший стрій кожного інструмента вибрані за замовчуванням.
 
 export const INSTRUMENTS = [
   {
     id: 'guitar',
     name: 'Гітара',
+    timbre: 'steel',
     strings: 6,
     tunings: [
       { id: 'standard', name: 'Стандартний', notes: ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'] },
@@ -17,6 +19,7 @@ export const INSTRUMENTS = [
   {
     id: 'ukulele',
     name: 'Укулеле',
+    timbre: 'nylon',
     strings: 4,
     tunings: [
       { id: 'standard', name: 'Стандартний', notes: ['G4', 'C4', 'E4', 'A4'] },

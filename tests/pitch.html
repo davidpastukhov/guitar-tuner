@@ -30,7 +30,7 @@
       A4, ATTACK, METRONOME, PITCH, PLUCK, REFERENCE_TONE, SMOOTHING, TUNING,
     } from '../js/config.js';
     import { loadSettings, saveSettings, STORAGE_KEY } from '../js/settings.js';
-    import { renderPluck } from '../js/sound/pluck.js';
+    import { playPluck } from '../js/sound/pluck.js';
     import { COLORS, createTheme, THEMES } from '../js/theme.js';
     import { createAttackDetector } from '../js/tuner/attack.js';
     import { centsToColor, parseHex } from '../js/tuner/color.js';
@@ -156,32 +156,48 @@
       report(`Укулеле, звук ${frequency} Гц → ${ukuleleNotes[i]}`, index === i, ukuleleNotes[index] ?? 'не знайдено');
     });
 
-    // Еталонний тон: кожна нота всіх строїв, зокрема з крайніми A4
-    const toneNotes = [...new Set(INSTRUMENTS.flatMap(({ tunings }) => tunings.flatMap(({ notes }) => notes)))];
-    for (const sampleRate of [44100, 48000]) {
-      for (const note of toneNotes) {
-        let worst = 0;
-        let isFound = true;
-        let peak = 0;
-        let isFading = true;
-        for (const a4 of [A4.min, A4.default, A4.max]) {
-          const frequency = noteFrequency(note, a4);
-          const samples = renderPluck({ frequency, sampleRate });
-          for (const seconds of [0.1, 0.8, 1.6]) {
-            const from = Math.round(seconds * sampleRate);
-            const pitch = detectPitch(samples.subarray(from, from + SIZE), sampleRate, PITCH);
-            if (pitch) worst = Math.max(worst, Math.abs(centsBetween(pitch.frequency, frequency)));
-            else isFound = false;
+    // Еталонний тон: кожна нота всіх строїв, зокрема з іншими A4. Записуємо те, що чутно,
+    // через OfflineAudioContext, і міряємо тим самим pitch.js, що й мікрофон.
+    async function recordPluck(options, sampleRate) {
+      const offline = new OfflineAudioContext(1, Math.round((PLUCK.seconds + 0.1) * sampleRate), sampleRate);
+      playPluck(offline, offline.destination, 0, options);
+      return (await offline.startRendering()).getChannelData(0);
+    }
+
+    for (const { name: instrument, timbre, tunings } of INSTRUMENTS) {
+      report(`${instrument}: тембр існує`, timbre in PLUCK.timbres, timbre);
+      const toneNotes = [...new Set(tunings.flatMap(({ notes }) => notes))];
+      for (const sampleRate of [44100, 48000]) {
+        for (const note of toneNotes) {
+          let worst = 0;
+          let isFound = true;
+          let peak = 0;
+          let isFading = true;
+          let isSmooth = true;
+          for (const a4 of [A4.min, 432, A4.default, A4.max]) {
+            const frequency = noteFrequency(note, a4);
+            const samples = await recordPluck({ frequency, timbre }, sampleRate);
+            for (const seconds of [0.1, 0.5, 1]) {
+              const from = Math.round(seconds * sampleRate);
+              const pitch = detectPitch(samples.subarray(from, from + SIZE), sampleRate, PITCH);
+              if (pitch) worst = Math.max(worst, Math.abs(centsBetween(pitch.frequency, frequency)));
+              else isFound = false;
+            }
+            const loudest = samples.reduce((max, sample) => Math.max(max, Math.abs(sample)), 0);
+            peak = Math.max(peak, loudest);
+            const level = (seconds) => rms(samples.subarray(Math.round(seconds * sampleRate)).subarray(0, SIZE));
+            isFading &&= level(0.1) > level(0.5) && level(0.5) > level(1) && level(1) > level(1.6);
+            // Без клацання на початку й обриву в кінці.
+            const end = samples.subarray(Math.round((PLUCK.seconds - 0.05) * sampleRate));
+            isSmooth &&= Math.abs(samples[0]) < 1e-6 && Math.abs(samples[1]) < 0.01 * loudest
+              && end.every((sample) => Math.abs(sample) < 0.01 * loudest);
           }
-          peak = samples.reduce((max, sample) => Math.max(max, Math.abs(sample)), peak);
-          const level = (seconds) => rms(samples.subarray(Math.round(seconds * sampleRate)).subarray(0, SIZE));
-          isFading &&= level(0.1) > level(0.8) && level(0.8) > level(1.6)
-            && samples[0] === 0 && samples.at(-1) === 0;
+          report(`Еталон, ${instrument} ${note}, ${sampleRate}: висота`, isFound && worst <= MAX_CENTS,
+            isFound ? `до ${worst.toFixed(3)} цента` : 'частоту не знайдено');
+          report(`Еталон, ${instrument} ${note}, ${sampleRate}: гучність, згасання, краї`,
+            isFading && isSmooth && peak <= PLUCK.level + 1e-6,
+            `найбільше ${peak.toFixed(2)}, ${isFading ? 'стихає' : 'не стихає'}, ${isSmooth ? 'плавно' : 'є клацання'}`);
         }
-        report(`Еталон ${note}, ${sampleRate}: висота`, isFound && worst <= MAX_CENTS,
-          isFound ? `до ${worst.toFixed(3)} цента` : 'частоту не знайдено');
-        report(`Еталон ${note}, ${sampleRate}: гучність і згасання`, isFading && peak <= PLUCK.level + 1e-6,
-          `найбільше ${peak.toFixed(2)}, ${isFading ? 'стихає' : 'не стихає'}`);
       }
     }
 

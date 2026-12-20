@@ -58,6 +58,7 @@ export function createTuner(settings, { onTuningOpen, onThemeChange }) {
   let reading = SILENCE; // що зараз показує візуалізація
   let notes = []; // назви нот поточного строю
   let targets = []; // частоти струн поточного строю, Гц
+  let timbre = null; // звучання еталонного тону поточного інструмента
   let stringIndex = 0; // вибрана вручну або остання визначена струна; 0 — верхня на грифі
   let shownInstrument = null;
 
@@ -66,6 +67,7 @@ export function createTuner(settings, { onTuningOpen, onThemeChange }) {
     tone.stop();
     const { instrument, tuning } = currentTuning(settings);
     notes = tuning.notes;
+    timbre = instrument.timbre;
     targets = tuning.notes.map((note) => noteFrequency(note, settings.a4));
     if (instrument !== shownInstrument) {
       // В іншого інструмента струн може бути менше.
@@ -108,7 +110,7 @@ export function createTuner(settings, { onTuningOpen, onThemeChange }) {
     forgetPitch();
     const frequency = targets[index];
     ui.setReference({ index, frequency });
-    tone.play({ frequency, volume: settings.referenceVolume });
+    tone.play({ frequency, timbre, volume: settings.referenceVolume });
   }
 
   // Ціль змінилася: попередній результат її вже не стосується.
