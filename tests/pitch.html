@@ -29,6 +29,8 @@
     import {
       A4, ATTACK, CALIBRATION, METRONOME, NOTE_SWITCH, PITCH, PLUCK, REFERENCE_TONE, SMOOTHING, TUNING,
     } from '../js/config.js';
+    import { DIAGRAMS } from '../js/help/diagrams.js';
+    import { SECTIONS, TOPICS } from '../js/help/topics.js';
     import { loadSettings, saveSettings, STORAGE_KEY } from '../js/settings.js';
     import { playPluck, renderPluck } from '../js/sound/pluck.js';
     import { COLORS, createTheme, THEMES } from '../js/theme.js';
@@ -462,6 +464,30 @@
       }
       report('Часті щипки E4: відгук A2 на екран не потрапляє', heard.before > 0 && heard.after === 0 && heard.right > 50,
         `хибних ${heard.before} → ${heard.after}, правильних ${heard.right}`);
+    }
+
+    // Довідка: посилання ведуть на наявні теми, схеми існують і малюються.
+    {
+      const topicIds = TOPICS.map(({ id }) => id);
+      report('Довідка: id тем унікальні', new Set(topicIds).size === topicIds.length, topicIds.join(', '));
+      report('Довідка: розділи тем існують',
+        TOPICS.every(({ section }) => SECTIONS.some(({ id }) => id === section)), `${SECTIONS.length} розділи`);
+      const texts = TOPICS.flatMap(({ blocks }) => blocks)
+        .flatMap((block) => (typeof block === 'string' ? [block] : block.list ?? block.steps ?? []));
+      const links = texts.flatMap((text) => [...text.matchAll(/\]\((.+?)\)/g)].map(([, id]) => id));
+      const broken = links.filter((id) => !topicIds.includes(id));
+      report('Довідка: посилання ведуть на теми', links.length > 5 && broken.length === 0, broken.join(', ') || `${links.length}`);
+      const used = TOPICS.flatMap(({ blocks }) => blocks).map(({ diagram }) => diagram).filter(Boolean);
+      const unused = Object.keys(DIAGRAMS).filter((name) => !used.includes(name));
+      report('Довідка: усі схеми на місці', used.every((name) => name in DIAGRAMS) && unused.length === 0,
+        unused.join(', ') || `${used.length}`);
+      const sound = { playNotes() {}, playRhythm() {}, stop() {} };
+      for (const name of used) {
+        const element = DIAGRAMS[name]({ sound, a4: 440 });
+        const shapes = element.querySelectorAll('rect, circle, path, .beat').length;
+        // Помилка в обчисленнях дала б у розмітці NaN або undefined.
+        report(`Довідка: схема ${name}`, shapes > 3 && !/NaN|undefined/.test(element.outerHTML), `фігур: ${shapes}`);
+      }
     }
 
     const signal = createReadySignal(TUNING);

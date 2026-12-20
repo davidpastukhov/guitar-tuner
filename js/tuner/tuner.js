@@ -152,6 +152,9 @@ export function createTuner(settings, { onTuningOpen, onThemeChange }) {
         saveSettings(settings);
       },
       onCalibrationListen: listenFor,
+      // Поки читають довідку, тюнер мовчить: ні чужих нот, ні вібрації.
+      onHelpOpen: () => setListener(() => {}),
+      onHelpClose: () => setListener(null),
       onReferenceToneChange(enabled) {
         settings.referenceTone = enabled;
         if (!enabled) tone.stop();
@@ -175,12 +178,16 @@ export function createTuner(settings, { onTuningOpen, onThemeChange }) {
 
   // Калібрування слухає замість тюнера. null — знову слухає тюнер.
   function listenFor(listener) {
+    setListener(listener);
+    // Виклик із дотику: браузер, що чекав на нього, тепер увімкне мікрофон.
+    if (listener && input.state !== 'running') startListening();
+  }
+
+  function setListener(listener) {
     onSound = listener;
     tone.stop();
     forgetPitch();
-    ui.showSilence();
-    // Виклик із дотику: браузер, що чекав на нього, тепер увімкне мікрофон.
-    if (listener && input.state !== 'running') startListening();
+    if (input.state === 'running') ui.showSilence();
   }
 
   async function startListening() {

@@ -42,6 +42,11 @@ function getSamples(options) {
   return cache.get(key);
 }
 
+/** Обчислює ноту заздалегідь: далі playPluck зіграє її без затримки. */
+export function preparePluck(context, { frequency, timbre = PLUCK.defaultTimbre }) {
+  getSamples({ frequency, timbre, sampleRate: context.sampleRate });
+}
+
 /** Грає ноту в момент time. stop() обриває її без клацання. */
 export function playPluck(context, destination, time, { frequency, timbre = PLUCK.defaultTimbre }) {
   const samples = getSamples({ frequency, timbre, sampleRate: context.sampleRate });

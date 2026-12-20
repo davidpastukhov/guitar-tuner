@@ -464,6 +464,19 @@ main {
   color: var(--text-dim);
 }
 
+/* Найперший пункт налаштувань. */
+.help-open {
+  margin-top: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 600;
+}
+
+.help-open svg {
+  color: var(--accent);
+}
+
 .stepper {
   padding: 8px;
   display: flex;

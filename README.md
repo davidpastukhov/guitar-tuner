@@ -55,7 +55,9 @@
 
 Новий інструмент або стрій — запис у `js/tuner/tunings.js`. Нова вкладка — кнопка `data-tab` і секція з таким самим `id` в `index.html` та рядок у `loaders` у `js/main.js`.
 
-Нова візуалізація — це файл у `js/tuner/visualizations/` та рядок у `index.js` поруч.
+Нова візуалізація — це файл у `js/tuner/visualizations/` та рядок у `index.js` поруч. Їй потрібен і свій розділ «Як читати…» у вікні `cents-info` (`index.html`).
+
+Довідка: тексти — `js/help/topics.js`, схеми — `js/help/diagrams.js`, аплікатури — `js/chords/chords.js`. Посилання, схеми й аплікатури перевіряє `tests/pitch.html`.
 
 Точність метронома, звуки, «Настукати» і пресети перевіряє `http://localhost:8000/tests/metronome.html`.
 

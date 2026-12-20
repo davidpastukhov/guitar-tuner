@@ -40,7 +40,7 @@
         found.add(path);
         if (!path.endsWith('.js')) continue;
         const code = await (await load(path)).text();
-        for (const [, target] of code.matchAll(/(?:from\s+|import\()'(\.[^']+)'/g)) {
+        for (const [, target] of code.matchAll(/(?:from\s+|new URL\(|import\()'(\.[^']+)'/g)) {
           queue.push(toPath(new URL(target, new URL(path, ROOT))));
         }
       }

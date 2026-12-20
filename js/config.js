@@ -149,7 +149,7 @@ export const PLUCK = {
   fadeOutSeconds: 0.9,
   stopSeconds: 0.02,
   // Скільки готових нот тримати в пам'яті.
-  cacheSize: 12,
+  cacheSize: 24,
   plucks: PLUCKS,
   defaultPluck: 'finger',
   defaultTimbre: 'steel',
@@ -325,6 +325,19 @@ export const METRONOME = {
   // Затримка звуку, яку враховують кружечки. Більшій за maxSeconds не віримо; менша діє,
   // коли протягом stableMs змінюється не більше ніж на toleranceSeconds.
   latency: { maxSeconds: 0.5, toleranceSeconds: 0.03, stableMs: 500 },
+};
+
+// Звук у довідці.
+export const HELP = {
+  // Пауза між дотиком і звуком та між струнами акорду, с.
+  startDelay: 0.05,
+  strumSeconds: 0.14,
+  // Гучність акорду відносно однієї струни: разом струни не мають хрипіти.
+  chordShare: 0.4,
+  // Темп прикладів ритму.
+  bpm: 100,
+  // Через скільки мс після зупинки вимкнути аудіо.
+  suspendDelayMs: 100,
 };
 
 export const MINIMAL = {

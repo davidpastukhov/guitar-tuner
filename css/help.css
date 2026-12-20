@@ -1,0 +1,281 @@
+/* Довідка. Вантажиться разом із js/help/help-ui.js. Кольори — змінні з css/theme.css. */
+
+.help .top-bar {
+  justify-content: flex-start;
+  gap: 4px;
+}
+
+.help .top-bar h1 {
+  flex: 1;
+  text-align: center;
+  outline: none;
+}
+
+.help-body {
+  line-height: 1.5;
+}
+
+.help-body :is(p, ul, ol) {
+  margin: 0 0 14px;
+}
+
+.help-body :is(ul, ol) {
+  padding-left: 22px;
+}
+
+.help-body li {
+  margin-bottom: 6px;
+}
+
+.help-body h2 {
+  margin: 24px 0 10px;
+  font-size: 19px;
+}
+
+/* Зміст */
+.help-body .help-section {
+  margin-top: 20px;
+  font-size: 16px;
+  font-weight: 400;
+  color: var(--text-dim);
+}
+
+.help-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.help-tile {
+  min-height: 104px;
+  padding: 14px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.help-icon {
+  width: 32px;
+  height: 32px;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Посилання в тексті: зона дотику більша за рядок. */
+.help-link {
+  position: relative;
+  padding: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.help-link::after {
+  content: '';
+  position: absolute;
+  inset: -12px -6px;
+}
+
+.help-pager {
+  margin-top: 28px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.help-pager button {
+  min-height: 64px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.help-pager-caption {
+  display: block;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--text-dim);
+}
+
+/* Схеми */
+.help-diagram {
+  margin: 0 0 18px;
+  display: flex;
+  justify-content: center;
+}
+
+.help-diagram > * {
+  flex: 0 1 auto;
+}
+
+.help-diagram figure {
+  margin: 0;
+}
+
+.help-diagram figcaption {
+  margin-top: 6px;
+  font-size: 15px;
+  line-height: 1.35;
+  color: var(--text-dim);
+}
+
+.help-gallery {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  text-align: center;
+}
+
+.help-gallery.is-wide {
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.help-gallery.is-pair {
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.help-tunings {
+  width: 100%;
+  text-align: center;
+}
+
+.help-tunings figure {
+  margin-bottom: 18px;
+}
+
+.help-tunings figcaption {
+  margin: 0 0 4px;
+  color: var(--text);
+}
+
+.help-chords {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.help-chord {
+  padding: 10px 4px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 20px;
+}
+
+.help-rhythm {
+  width: 100%;
+}
+
+.help-meter {
+  min-height: 56px;
+  margin-bottom: 10px;
+  padding: 4px 4px 4px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.help-meter .beats {
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+}
+
+.help-meter .beat {
+  width: 16px;
+  height: 16px;
+  border-width: 2px;
+}
+
+/* Сильна доля помітніша. */
+.help-meter .beat:first-child {
+  width: 22px;
+  height: 22px;
+}
+
+.help-listen {
+  flex: none;
+  width: 108px;
+  min-height: 48px;
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* Фігури на схемах: d-… */
+.drawing {
+  width: 100%;
+  height: auto;
+}
+
+.drawing .d-text {
+  fill: var(--text);
+  font: 14px system-ui, sans-serif;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.drawing .d-strong { font-weight: 700; font-size: 16px; }
+.drawing .d-huge { font-weight: 700; font-size: 34px; }
+.drawing .d-text.d-dim { fill: var(--text-dim); }
+.drawing .d-text.d-accent { fill: var(--accent); }
+.drawing .d-text.d-inverse { fill: var(--bg); }
+
+.drawing :is(.d-line, .d-curve) {
+  fill: none;
+  stroke: var(--text-dim);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.drawing .d-line.d-accent { stroke: var(--accent); stroke-width: 2; }
+.drawing .d-line.d-text-color { stroke: var(--text); stroke-width: 2; }
+.drawing .d-line.d-faint { stroke: var(--axis); stroke-width: 1; }
+.drawing .d-line.d-dashed { stroke-dasharray: 3 4; }
+.drawing .d-curve { stroke-width: 3; }
+
+.drawing .d-in-tune { fill: var(--in-tune); }
+.drawing .d-near { fill: var(--near); }
+.drawing .d-off { fill: var(--off); }
+.drawing .d-curve.d-in-tune { fill: none; stroke: var(--in-tune); }
+.drawing .d-curve.d-near { fill: none; stroke: var(--near); }
+.drawing .d-curve.d-off { fill: none; stroke: var(--off); }
+.drawing .d-tint { opacity: 0.35; }
+
+.drawing .d-zone { fill: var(--zone-strong); }
+.drawing .d-dot { fill: var(--text); }
+.drawing .d-dot.d-accent { fill: var(--accent); }
+.drawing .d-fill { fill: var(--text); }
+.drawing .d-accent-fill { fill: var(--accent); }
+.drawing .d-dim-fill { fill: var(--text-dim); }
+.drawing .d-first { fill: var(--first-beat); }
+.drawing .d-card { fill: var(--surface); }
+.drawing .d-outline { stroke: var(--text-dim); stroke-width: 1.5; }
+.drawing .d-button { fill: var(--tab-bar); }
+.drawing .d-selected { fill: var(--tab-pill); }
+.drawing .d-bar { fill: var(--tab-bar); }
+.drawing .d-pill { fill: var(--tab-pill); }
+.drawing .d-touch { fill: var(--accent); opacity: 0.35; }

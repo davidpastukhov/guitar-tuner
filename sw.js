@@ -3,17 +3,23 @@
 // запуску, тому файли різних версій не змішуються.
 
 // Хеш умісту файлів. Після будь-яких змін онови: правильне значення показує tests/pwa.html.
-const VERSION = 'c1de0dfc38d4';
+const VERSION = 'ac50994edd2a';
 
 const FILES = [
   './index.html',
   './manifest.json',
+  './css/help.css',
   './css/style.css',
   './css/theme.css',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
+  './js/chords/chords.js',
   './js/config.js',
+  './js/help/diagrams.js',
+  './js/help/help-sound.js',
+  './js/help/help-ui.js',
+  './js/help/topics.js',
   './js/info.js',
   './js/main.js',
   './js/metronome/background-audio.js',
@@ -64,6 +70,8 @@ const FILES = [
   './js/tuner/visualizations/minimal.js',
   './js/tuner/visualizations/needle.js',
   './js/tuner/visualizations/wave.js',
+  './js/ui/fretboard.js',
+  './js/ui/svg.js',
   './js/update.js',
 ];
 

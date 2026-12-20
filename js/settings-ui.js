@@ -11,6 +11,7 @@ const visualizationList = document.getElementById('visualization-list');
 const a4Value = document.getElementById('a4-value');
 const a4Down = document.getElementById('a4-down');
 const a4Up = document.getElementById('a4-up');
+const helpOpen = document.getElementById('help-open');
 const calibrationOpen = document.getElementById('calibration-open');
 const referenceTone = document.getElementById('reference-tone');
 const referenceVolume = document.getElementById('reference-volume');
@@ -123,11 +124,18 @@ function show(section, text) {
 }
 
 /** Головні налаштування. settings — поточні значення; on…Change викликаються одразу після кожної зміни.
- *  onCalibrationListen(onSound) — див. listen у tuner/calibration-ui.js. */
+ *  onCalibrationListen(onSound) — див. listen у tuner/calibration-ui.js.
+ *  onHelpOpen() і onHelpClose() — довідку відкрито й закрито. */
 export function openTunerSettings({
   settings, onThemeChange, onVisualizationChange, onFavoriteChange, onA4Change, onCalibrationListen,
   onReferenceToneChange, onReferenceVolumeChange, onReferenceVolumeCommit, onVibrationChange,
+  onHelpOpen, onHelpClose,
 }) {
+  helpOpen.onclick = async () => {
+    const { openHelp } = await import('./help/help-ui.js');
+    await openHelp({ settings, onClose: onHelpClose });
+    onHelpOpen();
+  };
   showChoices(themeList, 'theme', THEMES, settings.theme, onThemeChange);
   showChoices(visualizationList, 'visualization', VISUALIZATIONS, settings.visualizationId, onVisualizationChange,
     { id: settings.favoriteVisualizationId, onChange: onFavoriteChange });
