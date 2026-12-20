@@ -27,6 +27,7 @@ export function createMetronomeUi({
 
   let dots = [];
   let bpm = 0;
+  let isBpmShown = false; // доки темпом не скористались, замість числа — іконка
 
   function step(delta) {
     onBpmChange(bpm + delta);
@@ -95,10 +96,16 @@ export function createMetronomeUi({
   return {
     setBpm(value) {
       bpm = value;
-      bpmValue.textContent = value;
+      if (isBpmShown) bpmValue.textContent = value;
       slider.value = value;
       half.disabled = Math.round(value / 2) < METRONOME.bpm.min;
       double.disabled = value * 2 > METRONOME.bpm.max;
+    },
+
+    /** Іконка поступається числу до закриття застосунку. */
+    showBpm() {
+      isBpmShown = true;
+      bpmValue.textContent = bpm;
     },
 
     setMeter({ id, beats }) {

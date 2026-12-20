@@ -9,6 +9,7 @@
   --accent: #4ade80;
   --first-beat: #facc15;
   --favorite: #facc15;
+  --note-size: clamp(96px, 30vw, 140px);
 }
 
 * {
@@ -125,7 +126,7 @@ main {
 .note {
   margin: 0;
   height: 1em; /* значок очікування не змінює висоту */
-  font-size: clamp(96px, 30vw, 140px);
+  font-size: var(--note-size);
   color: var(--deviation, var(--text));
   font-weight: 700;
   line-height: 1;
@@ -672,6 +673,42 @@ body.is-minimal {
   font-variant-numeric: tabular-nums;
 }
 
+/* До першого використання темпу: метроном замість числа. Завбільшки як медіатор у тюнері,
+   а висота як у числа, щоб воно нічого не зсувало. */
+.bpm-idle {
+  display: none;
+  width: calc(0.72 * var(--note-size));
+  height: 1em;
+  color: var(--text-dim);
+  animation: breathe 3s ease-in-out infinite;
+}
+
+.bpm span:empty ~ .bpm-idle {
+  display: block;
+}
+
+.bpm span:empty ~ .bpm-unit {
+  visibility: hidden;
+}
+
+.pendulum {
+  transform: rotate(12deg);
+  transform-origin: 12px 16.5px;
+  animation: swing 3s ease-in-out infinite alternate;
+}
+
+@keyframes swing {
+  from { transform: rotate(12deg); }
+  to { transform: rotate(-12deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bpm-idle,
+  .pendulum {
+    animation: none;
+  }
+}
+
 .bpm-unit {
   font-size: 18px;
   font-weight: 400;
@@ -857,8 +894,8 @@ body.is-minimal {
 
 /* Низькі екрани: більше місця для візуалізації. */
 @media (max-height: 680px) {
-  body:not(.is-minimal) .note {
-    font-size: 72px;
+  :root {
+    --note-size: 72px;
   }
 
   .tempo {

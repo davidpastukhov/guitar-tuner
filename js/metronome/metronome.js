@@ -59,6 +59,7 @@ export function createMetronome(settings) {
     getTempo: () => ({ bpm: settings.bpm, meterId: settings.meterId }),
     onSelect({ bpm, meterId }) {
       setBpm(bpm);
+      ui.showBpm();
       if (meterId !== settings.meterId) setMeter(meterId);
       saveSettings(settings);
     },
@@ -101,6 +102,7 @@ export function createMetronome(settings) {
     isPlaying = true;
     const current = ++run;
     clearTimeout(previewTimer);
+    ui.showBpm();
     ui.setPlaying(true);
     background.start();
     wakeLock.acquire();
@@ -170,6 +172,7 @@ export function createMetronome(settings) {
   function changeBpm(value) {
     presets.clearSelection();
     setBpm(value);
+    ui.showBpm();
   }
 
   function setMeter(id) {

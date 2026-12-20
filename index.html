@@ -84,7 +84,17 @@
 
       <div class="tempo">
         <div id="beats" class="beats" aria-hidden="true"></div>
-        <p class="bpm"><span id="bpm">—</span><span class="bpm-unit">BPM</span></p>
+        <p class="bpm">
+          <span id="bpm"></span>
+          <svg class="bpm-idle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9.6 2.5h4.8c.5 0 .9.3 1 .8l3.8 17c.1.7-.3 1.2-1 1.2H5.8c-.7 0-1.1-.5-1-1.2l3.8-17c.1-.5.5-.8 1-.8z M5.7 16.5h12.6"/>
+            <g class="pendulum">
+              <path d="M12 16.5v-11"/>
+              <path d="M11 7.8h2l-.4 1.8h-1.2z" fill="currentColor"/>
+            </g>
+          </svg>
+          <span class="bpm-unit">BPM</span>
+        </p>
         <div class="bpm-controls">
           <button id="bpm-down" class="bpm-step" type="button" aria-label="Повільніше на 1">−1</button>
           <input id="bpm-slider" class="slider" type="range" aria-label="Темп">

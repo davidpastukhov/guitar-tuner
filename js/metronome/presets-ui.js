@@ -161,6 +161,7 @@ export function createPresetsUi({ getTempo, onSelect, onError }) {
     if (!name) return;
     const preset = { id: createPresetId(), title: name, artist: artist.value.trim(), ...getTempo() };
     if (!setCustom([preset, ...custom])) return;
+    onSelect(preset);
     selected = preset.id;
     title.value = artist.value = '';
     document.activeElement?.blur(); // ховає клавіатуру
