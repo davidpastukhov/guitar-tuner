@@ -4,10 +4,15 @@
 // Втрати гасять високі обертони швидше за основний тон, дисперсія робить їх трохи вищими за
 // кратні (жорстка сталь), а дробова затримка доводить період до точного значення.
 
+/** Параметр струни, що залежить від її висоти: { value, atHz, power } з config.js. */
+function scale({ value, atHz, power }, frequency) {
+  return value * (frequency / atHz) ** power;
+}
+
 /** Фільтр втрат y = (1 − a)·x + a·y₁: втрати зростають із квадратом частоти. */
 function createLoss({ frequency, sampleRate, damping, w }) {
   // Оберти частіші у високих струн, тому їм потрібен слабший фільтр.
-  const k = 2 * damping / frequency * (sampleRate / (2000 * Math.PI)) ** 2;
+  const k = 2 * scale(damping, frequency) / frequency * (sampleRate / (2000 * Math.PI)) ** 2;
   const a = (2 * k + 1 - Math.sqrt(4 * k + 1)) / (2 * k);
   return {
     a,
@@ -30,11 +35,11 @@ function allpassFor(delay, w) {
  * Дисперсія жорсткої струни: обертон n вищий за кратний у √(1 + B·n²) разів.
  * Добирає коефіцієнт stages однакових фазових фільтрів за обертоном біля частоти matchHz.
  */
-function createDispersion({ frequency, sampleRate, inharmonicity: { value, atHz, power }, stages, matchHz, w }) {
+function createDispersion({ frequency, sampleRate, inharmonicity, stages, matchHz, w }) {
   const period = sampleRate / frequency;
-  const inharmonicity = value * (frequency / atHz) ** power;
+  const stiffness = scale(inharmonicity, frequency);
   const n = Math.max(2, Math.round(matchHz / frequency));
-  const ratio = Math.sqrt((1 + inharmonicity * n * n) / (1 + inharmonicity));
+  const ratio = Math.sqrt((1 + stiffness * n * n) / (1 + stiffness));
   // Наскільки коротшою має бути затримка кола для цього обертона.
   const target = period * (1 - 1 / ratio);
   const shortening = (c) => stages * (allpassDelay(c, w) - allpassDelay(c, w * n * ratio));
@@ -126,8 +131,7 @@ function addPlane(output, { frequency, sampleRate, decaySeconds, gain, string })
  */
 export function renderString({ frequency, sampleRate, length, string }) {
   const output = new Float64Array(length);
-  const { seconds, atHz, power } = string.decay;
-  const decaySeconds = seconds * (atHz / frequency) ** power;
+  const decaySeconds = scale(string.decay, frequency);
   for (const { gain, cents, decay } of string.planes) {
     addPlane(output, {
       frequency: frequency * 2 ** (cents / 1200), sampleRate, decaySeconds: decaySeconds * decay, gain, string,

@@ -104,9 +104,10 @@ export const PLUCK = {
   seconds: 2,
   // Найбільша гучність хвилі, 0…1.
   level: 0.8,
-  // Плавні початок і кінець та обривання звуку, с.
+  // Плавні початок і кінець та обривання звуку, с. Справжня струна звучить довше за 2 с,
+  // тому кінець стихає поступово.
   fadeInSeconds: 0.002,
-  fadeOutSeconds: 0.7,
+  fadeOutSeconds: 0.9,
   stopSeconds: 0.02,
   // Скільки готових нот тримати в пам'яті.
   cacheSize: 12,
@@ -118,62 +119,66 @@ export const PLUCK = {
       string: {
         pluck: {
           // Де щипають: частка довжини струни від підставки. Ближче до 0 — яскравіше, до 0,5 — м'якше.
-          position: 0.16,
+          position: 0.18,
           // М'якість дотику, Гц: палець — нижче, медіатор — вище.
-          hz: 3000,
+          hz: 3500,
           // Шорсткість щипка: частка шуму в поштовху.
-          noise: 0.12,
+          noise: 0.06,
         },
-        // Основний тон частотою atHz стихає на 60 дБ за seconds; що вища струна, то швидше.
-        decay: { seconds: 7, atHz: 110, power: 0.45 },
-        // Глухість: обертон f кГц додатково слабшає в e^(damping·f²) разів за секунду.
-        damping: 0.9,
-        // Жорсткість: наскільки обертони вищі за кратні. Більше — «металевіше», але тюнер
+        // Далі { value, atHz, power }: значення value для струни atHz, для інших — за степенем.
+        // Основний тон стихає на 60 дБ за value секунд; що вища струна, то швидше.
+        decay: { value: 8, atHz: 110, power: -0.4 },
+        // Глухість: обертон f кГц додатково слабшає в e^(value·f²) разів за секунду.
+        // Більше value — глухіше. Товсті струни глухіші за тонкі (від'ємний power).
+        damping: { value: 0.4, atHz: 110, power: -0.5 },
+        // Жорсткість: обертон n вищий за кратний у √(1 + value·n²) разів, у низьких струн — менше. Більше — «металевіше», але тюнер
         // помічає зсув висоти (межа ±1 цент, див. tests/pitch.html).
-        dispersion: { inharmonicity: { value: 0.00006, atHz: 330, power: 2 }, stages: 4, matchHz: 3000 },
+        dispersion: { inharmonicity: { value: 0.00004, atHz: 330, power: 2 }, stages: 4, matchHz: 3000 },
         // Дві площини коливання: гучність, розлад у центах, тривалість відносно decay.
         planes: [
-          { gain: 1, cents: 0.05, decay: 0.45 },
-          { gain: 0.45, cents: -0.55, decay: 1 },
+          { gain: 1, cents: -0.05, decay: 0.6 },
+          { gain: 0.35, cents: -0.6, decay: 1.2 },
         ],
       },
       body: {
         // Резонанси корпусу: частота, гострота, підсилення.
         modes: [
-          { hz: 102, q: 14, gain: 0.9 },
-          { hz: 195, q: 16, gain: 0.8 },
-          { hz: 280, q: 14, gain: 0.35 },
-          { hz: 410, q: 16, gain: 0.5 },
-          { hz: 490, q: 18, gain: 0.35 },
+          { hz: 103, q: 16, gain: 0.8 },
+          { hz: 190, q: 16, gain: 0.9 },
+          { hz: 265, q: 18, gain: 0.3 },
+          { hz: 385, q: 20, gain: 0.45 },
+          { hz: 481, q: 20, gain: 0.3 },
+          { hz: 1700, q: 2, gain: 0.25 },
         ],
         // Легкий стук щипка по корпусу: частка гучності й тривалість, с.
         knock: { level: 0.25, seconds: 0.006 },
       },
       // Кімната: частка відлуння, його тривалість (с), довжини ліній (мс) і глухість (Гц).
-      room: { wet: 0.035, seconds: 0.45, delaysMs: [11.3, 17.9, 23.3, 31.1], dampingHz: 3500 },
+      room: { wet: 0.04, seconds: 0.35, delaysMs: [11.3, 17.9, 23.3, 31.1], dampingHz: 3500 },
     },
     // Укулеле: нейлон. М'якший щипок, коротший звук, менший корпус.
     nylon: {
       string: {
-        pluck: { position: 0.22, hz: 1900, noise: 0.08 },
-        decay: { seconds: 3.2, atHz: 262, power: 0.5 },
-        damping: 3,
+        pluck: { position: 0.24, hz: 2200, noise: 0.05 },
+        decay: { value: 4, atHz: 262, power: -0.3 },
+        damping: { value: 0.8, atHz: 262, power: -1.3 },
         dispersion: { inharmonicity: { value: 0.00002, atHz: 330, power: 2 }, stages: 2, matchHz: 3000 },
         planes: [
-          { gain: 1, cents: 0.1, decay: 0.5 },
-          { gain: 0.4, cents: -0.4, decay: 1 },
+          { gain: 1, cents: 0.1, decay: 0.7 },
+          { gain: 0.3, cents: -0.4, decay: 1.4 },
         ],
       },
       body: {
         modes: [
-          { hz: 265, q: 12, gain: 0.7 },
-          { hz: 390, q: 14, gain: 0.7 },
-          { hz: 590, q: 14, gain: 0.45 },
-          { hz: 910, q: 16, gain: 0.3 },
+          { hz: 230, q: 14, gain: 0.6 },
+          { hz: 385, q: 16, gain: 0.9 },
+          { hz: 560, q: 18, gain: 0.4 },
+          { hz: 800, q: 18, gain: 0.3 },
+          { hz: 1200, q: 8, gain: 0.25 },
         ],
         knock: { level: 0.3, seconds: 0.005 },
       },
-      room: { wet: 0.035, seconds: 0.4, delaysMs: [11.3, 17.9, 23.3, 31.1], dampingHz: 3500 },
+      room: { wet: 0.04, seconds: 0.3, delaysMs: [11.3, 17.9, 23.3, 31.1], dampingHz: 3500 },
     },
   },
 };
