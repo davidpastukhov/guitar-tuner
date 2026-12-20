@@ -8,6 +8,7 @@
   --tab-bar: #2b343b; /* трохи відрізняється від --surface, щоб поля під вкладками не зливалися з ними */
   --tab-pill: #2f5a41; /* «таблетка» під іконкою активної вкладки */
   --selected: #223e2e; /* вибраний рядок списку */
+  --string-minimal: #14181c; /* кнопки струн у «Мінімалі»: --surface зливався б із нижнім краєм */
   --text: #f2f4f5;
   --text-dim: #9aa4ab;
   --accent: #4ade80;
@@ -39,6 +40,7 @@
   --tab-bar: #dfe5e9;
   --tab-pill: #b9e2c7;
   --selected: #dcf3e4;
+  --string-minimal: #ffffff;
   --text: #1a2025;
   --text-dim: #525d65;
   --accent: #15793a;

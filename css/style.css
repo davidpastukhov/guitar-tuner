@@ -483,15 +483,19 @@ main {
 }
 
 /* Візуалізація «Мінімал»: велика нота, центи й колір усього екрана. */
-.is-minimal main {
-  /* Верхній і нижній краї тануть у фон теми: він же — колір рядка стану. Проміжні точки
-     дають м'якший перехід, ніж прямий градієнт, без видимої межі. */
-  --edge: var(--bg), color-mix(in srgb, var(--bg) 84%, transparent) 25%,
+/* Лише на екрані тюнера: на інших вкладках фон звичайний. */
+.is-minimal main:has(> #tuner:not([hidden])) {
+  /* Верхній край тане у фон теми (він же — колір рядка стану), нижній — у колір панелі вкладок.
+     Проміжні точки дають м'якший перехід, ніж прямий градієнт, без видимої межі. */
+  --top-edge: var(--bg), color-mix(in srgb, var(--bg) 84%, transparent) 25%,
     color-mix(in srgb, var(--bg) 50%, transparent) 50%,
     color-mix(in srgb, var(--bg) 16%, transparent) 75%, transparent;
+  --bottom-edge: var(--tab-bar), color-mix(in srgb, var(--tab-bar) 84%, transparent) 25%,
+    color-mix(in srgb, var(--tab-bar) 50%, transparent) 50%,
+    color-mix(in srgb, var(--tab-bar) 16%, transparent) 75%, transparent;
   background:
-    linear-gradient(to bottom, var(--edge)) top / 100% var(--tint-fade) no-repeat,
-    linear-gradient(to top, var(--edge)) bottom / 100% var(--tint-fade) no-repeat,
+    linear-gradient(to bottom, var(--top-edge)) top / 100% var(--tint-fade) no-repeat,
+    linear-gradient(to top, var(--bottom-edge)) bottom / 100% var(--tint-fade) no-repeat,
     color-mix(in srgb, var(--tint, var(--bg)) var(--tint-share), var(--bg));
   transition: background-color 0.15s; /* змінюється лише колір під градієнтами, тому без стрибків */
 }
@@ -512,6 +516,10 @@ main {
 
 .is-minimal .values dd {
   font-size: 72px;
+}
+
+.is-minimal .string:not([aria-pressed="true"]) {
+  background: var(--string-minimal);
 }
 
 /* На кольоровому фоні весь текст — основного кольору. */
