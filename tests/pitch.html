@@ -201,12 +201,14 @@
     const savedSettings = localStorage.getItem(STORAGE_KEY);
     try {
       const initial = {
-        mode: 'auto', tuningId: 'standard', visualizationId: 'wave', a4: A4.default, vibration: true,
+        mode: 'auto', tuningId: 'standard', visualizationId: 'wave', favoriteVisualizationId: 'wave',
+        a4: A4.default, vibration: true,
         bpm: METRONOME.bpm.default, meterId: '4/4', soundId: 'standard', volume: METRONOME.volume.default,
       };
-      const defaults = JSON.stringify(initial);
-      for (const [name, value] of [
-        ['порожні', ''], ['пошкоджені', '{oops'], ['невідомий режим', '{"mode":"x"}'],
+      // Дані з версії, де улюбленої візуалізації ще не було.
+      const noFavorite = { ...initial, favoriteVisualizationId: null };
+      for (const [name, value, expected = noFavorite] of [
+        ['порожні', '', initial], ['пошкоджені', '{oops', initial], ['невідомий режим', '{"mode":"x"}'],
         ['A4 замале', '{"a4":429}'], ['A4 завелике', '{"a4":451}'], ['A4 — рядок', '{"a4":"440"}'],
         ['некоректна вібрація', '{"vibration":"так"}'],
         ['BPM замале', '{"bpm":29}'], ['BPM завелике', '{"bpm":251}'], ['BPM дробове', '{"bpm":100.5}'],
@@ -214,13 +216,18 @@
       ]) {
         localStorage.setItem(STORAGE_KEY, value);
         const loaded = JSON.stringify(loadSettings());
-        report(`Налаштування: ${name}`, loaded === defaults, loaded);
+        report(`Налаштування: ${name}`, loaded === JSON.stringify(expected), loaded);
       }
       const old = { mode: 'manual', tuningId: 'open-g' };
-      const changed = { ...old, visualizationId: 'bar', a4: A4.min, vibration: false, bpm: 72, meterId: '6/8', soundId: 'glass', volume: 40 };
+      const changed = { ...old, visualizationId: 'bar', favoriteVisualizationId: null, a4: A4.min,
+        vibration: false, bpm: 72, meterId: '6/8', soundId: 'glass', volume: 40 };
       for (const [name, value, expected] of [
         ['збереження, режим завжди «Авто»', changed, { ...changed, mode: 'auto' }],
-        ['старий формат', old, { ...initial, ...old, mode: 'auto' }],
+        ['старий формат', old, { ...noFavorite, ...old, mode: 'auto' }],
+        ['відкривається улюблена, а не остання', { ...initial, visualizationId: 'bar', favoriteVisualizationId: 'needle' },
+          { ...initial, visualizationId: 'needle', favoriteVisualizationId: 'needle' }],
+        ['без улюбленої — остання вибрана', { ...noFavorite, visualizationId: 'bar' }, { ...noFavorite, visualizationId: 'bar' }],
+        ['невідома улюблена — «Хвиля»', { ...initial, visualizationId: 'bar', favoriteVisualizationId: 'x' }, initial],
       ]) {
         saveSettings(value);
         const loaded = JSON.stringify(loadSettings());

@@ -17,8 +17,41 @@ const sections = [...dialog.querySelectorAll('[data-section]')];
 
 document.getElementById('settings-close').addEventListener('click', () => dialog.close());
 
-/** Показує варіанти { id, name, notes? } як список із вибором одного. */
-function showChoices(list, group, items, selectedId, onChange) {
+/**
+ * Кнопки-зірочки: улюбленим може бути лише один варіант або жоден.
+ * Повертає функцію, що створює зірочку для варіанта.
+ */
+function createStars({ id, onChange }) {
+  let favoriteId = id;
+  const stars = new Map();
+
+  function render() {
+    for (const [itemId, star] of stars) star.setAttribute('aria-pressed', String(itemId === favoriteId));
+  }
+
+  return (item) => {
+    const star = document.createElement('button');
+    star.type = 'button';
+    star.className = 'icon-button star';
+    star.innerHTML = '<svg width="26" height="26" aria-hidden="true"><use href="#star"/></svg>';
+    star.setAttribute('aria-label', `Улюблена: ${item.name}`);
+    star.addEventListener('click', () => {
+      favoriteId = favoriteId === item.id ? null : item.id;
+      render();
+      onChange(favoriteId);
+    });
+    stars.set(item.id, star);
+    render();
+    return star;
+  };
+}
+
+/**
+ * Показує варіанти { id, name, notes? } як список із вибором одного.
+ * favorite — { id, onChange }, якщо біля варіантів потрібні зірочки.
+ */
+function showChoices(list, group, items, selectedId, onChange, favorite = null) {
+  const createStar = favorite && createStars(favorite);
   list.replaceChildren(...items.map((item) => {
     const input = document.createElement('input');
     input.type = 'radio';
@@ -38,7 +71,12 @@ function showChoices(list, group, items, selectedId, onChange) {
     const label = document.createElement('label');
     label.className = 'option';
     label.append(input, text);
-    return label;
+    if (!createStar) return label;
+
+    const row = document.createElement('div');
+    row.className = 'option-row';
+    row.append(label, createStar(item));
+    return row;
   }));
 }
 
@@ -71,9 +109,10 @@ function show(section) {
 
 /** settings — поточні значення; on…Change викликаються одразу після кожної зміни. */
 export function openTunerSettings({
-  settings, onVisualizationChange, onTuningChange, onA4Change, onVibrationChange,
+  settings, onVisualizationChange, onFavoriteChange, onTuningChange, onA4Change, onVibrationChange,
 }) {
-  showChoices(visualizationList, 'visualization', VISUALIZATIONS, settings.visualizationId, onVisualizationChange);
+  showChoices(visualizationList, 'visualization', VISUALIZATIONS, settings.visualizationId, onVisualizationChange,
+    { id: settings.favoriteVisualizationId, onChange: onFavoriteChange });
   showChoices(tuningList, 'tuning', TUNINGS, settings.tuningId, onTuningChange);
   showA4(settings.a4, onA4Change);
   vibration.checked = settings.vibration;

@@ -108,6 +108,11 @@ export function createTuner(settings) {
         applyVisualization(id);
         saveSettings(settings);
       },
+      // Поточної візуалізації не змінює: улюблена відкриється з наступного запуску.
+      onFavoriteChange(id) {
+        settings.favoriteVisualizationId = id;
+        saveSettings(settings);
+      },
       onTuningChange(id) {
         applyTuning(id);
         saveSettings(settings);

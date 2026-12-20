@@ -1,6 +1,7 @@
 // Збереження налаштувань у localStorage.
 
 import { A4, METRONOME } from './config.js';
+import { VISUALIZATIONS } from './tuner/visualizations/index.js';
 
 export const STORAGE_KEY = 'guitar-tuner-settings';
 
@@ -8,6 +9,7 @@ const DEFAULTS = {
   mode: 'auto',
   tuningId: 'standard',
   visualizationId: 'wave',
+  favoriteVisualizationId: 'wave', // null — улюбленої немає
   a4: A4.default,
   vibration: true,
   bpm: METRONOME.bpm.default,
@@ -20,6 +22,17 @@ function isIntegerBetween(value, { min, max }) {
   return Number.isInteger(value) && value >= min && value <= max;
 }
 
+// Улюблена візуалізація відкривається при кожному запуску, хоч би яку вибрали минулого разу.
+function applyFavorite(settings, saved) {
+  // Налаштування з версії без улюбленої: лишаємо останню вибрану.
+  if (saved && saved.favoriteVisualizationId === undefined) settings.favoriteVisualizationId = null;
+  const id = settings.favoriteVisualizationId;
+  if (id === null) return;
+  const isKnown = VISUALIZATIONS.some((item) => item.id === id);
+  settings.favoriteVisualizationId = isKnown ? id : DEFAULTS.favoriteVisualizationId;
+  settings.visualizationId = settings.favoriteVisualizationId;
+}
+
 export function loadSettings() {
   let saved = null;
   try {
@@ -30,6 +43,7 @@ export function loadSettings() {
   }
   // Режим діє лише до закриття застосунку: новий запуск завжди в «Авто».
   const settings = { ...DEFAULTS, ...saved, mode: DEFAULTS.mode };
+  applyFavorite(settings, saved);
   if (!isIntegerBetween(settings.a4, A4)) settings.a4 = DEFAULTS.a4;
   if (!isIntegerBetween(settings.bpm, METRONOME.bpm)) settings.bpm = DEFAULTS.bpm;
   if (!isIntegerBetween(settings.volume, METRONOME.volume)) settings.volume = DEFAULTS.volume;
