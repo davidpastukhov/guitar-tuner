@@ -726,6 +726,7 @@ main {
 
 /* Іконка 24 × 24 і «таблетка» навколо неї. */
 .tab svg {
+  overflow: visible; /* нахилена голівка грифа трохи виходить за 24 × 24 */
   box-sizing: border-box;
   width: 60px;
   height: 32px;
@@ -780,23 +781,42 @@ main {
   77% { transform: rotate(8deg); }
 }
 
-/* Струни медіатора — одна за одною, ніби по них провели пальцем. */
-.is-animating .icon-string {
-  animation: icon-string 380ms ease-out;
+/* Голівка грифа злегка хитається, а кілки провертаються пара за парою, ніби струни настроюють. */
+.icon-headstock {
+  transform-origin: 12px 22px;
 }
 
-.is-animating .icon-string:nth-child(3) {
+.is-animating .icon-headstock {
+  animation: icon-headstock 690ms ease-in-out;
+}
+
+@keyframes icon-headstock {
+  25% { transform: rotate(-9deg); }
+  60% { transform: rotate(6deg); }
+}
+
+.icon-peg {
+  stroke-width: 2.4;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.is-animating .icon-peg {
+  animation: icon-peg 460ms ease-in-out;
+}
+
+.is-animating .icon-peg:nth-child(4) {
   animation-delay: 110ms;
 }
 
-.is-animating .icon-string:nth-child(4) {
+.is-animating .icon-peg:nth-child(5) {
   animation-delay: 220ms;
 }
 
-@keyframes icon-string {
-  20% { transform: translateX(1.5px); }
-  45% { transform: translateX(-1px); }
-  70% { transform: translateX(0.5px); }
+/* Кілок видно збоку: за пів оберту він вужчає й знову ширшає. */
+@keyframes icon-peg {
+  25%, 75% { transform: scaleY(0.2); }
+  50% { transform: scaleY(1.5); }
 }
 
 /* Строї */
