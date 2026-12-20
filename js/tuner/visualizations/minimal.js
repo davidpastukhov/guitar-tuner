@@ -10,6 +10,7 @@ let shownColor = null;
 export function init() {
   classList.add('is-minimal');
   style.setProperty('--tint-share', `${MINIMAL.tintPercent}%`);
+  style.setProperty('--tint-fade', `${MINIMAL.fadePercent}%`);
 }
 
 export function update({ color }) {
@@ -24,5 +25,6 @@ export function destroy() {
   classList.remove('is-minimal');
   style.removeProperty('--tint');
   style.removeProperty('--tint-share');
+  style.removeProperty('--tint-fade');
   shownColor = null;
 }

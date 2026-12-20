@@ -214,4 +214,6 @@ export const METRONOME = {
 export const MINIMAL = {
   // Частка кольору відхилення у фоні; решта — звичайний фон теми.
   tintPercent: 35,
+  // На якій частці висоти колір тане вгорі та внизу.
+  fadePercent: 18,
 };
