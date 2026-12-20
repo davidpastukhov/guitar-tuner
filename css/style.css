@@ -190,7 +190,7 @@ main {
   vertical-align: baseline;
 }
 
-/* Тиша: замість порожніх значень — медіатор, що повільно погойдується, ніби підвішений. */
+/* Тиша: замість порожніх значень — медіатор, що плавно згасає й з'являється. */
 .note-idle {
   display: none;
   width: 0.72em;
@@ -199,17 +199,11 @@ main {
   color: var(--text-dim);
   stroke-width: 1;
   opacity: 0.7;
-  transform-origin: 50% 0;
-  animation: sway 2.4s ease-in-out infinite alternate;
+  animation: breathe 3s ease-in-out infinite;
 }
 
 .note span:empty ~ .note-idle {
   display: inline-block;
-}
-
-@keyframes sway {
-  from { transform: rotate(-6deg); }
-  to { transform: rotate(6deg); }
 }
 
 @media (prefers-reduced-motion: reduce) {
