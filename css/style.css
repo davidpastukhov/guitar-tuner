@@ -605,6 +605,11 @@ main {
   font-size: 22px;
 }
 
+.sheet h3 {
+  margin: 16px 0 8px;
+  font-size: 17px;
+}
+
 .sheet p,
 .sheet ul {
   margin: 0 0 12px;

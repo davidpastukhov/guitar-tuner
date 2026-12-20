@@ -90,7 +90,7 @@
             </div>
             <div class="frequency"><dt>Гц</dt><dd id="frequency"></dd></div>
           </dl>
-          <p id="cents-hint" class="cents-hint">Центи <button class="info-button" type="button" data-info="cents-info" aria-label="Що таке цент?"><svg width="16" height="16" aria-hidden="true"><use href="#info"/></svg></button></p>
+          <p id="cents-hint" class="cents-hint">Шкала в центах <button class="info-button" type="button" data-info="cents-info" aria-label="Що таке центи і як читати шкалу?"><svg width="16" height="16" aria-hidden="true"><use href="#info"/></svg></button></p>
         </div>
         <p id="status" class="status" role="status"></p>
         <button id="mic-button" class="mic-button" type="button" hidden>Увімкнути мікрофон</button>
@@ -244,6 +244,13 @@
       <li><strong>+12</strong> — звучить зависоко, послаб струну.</li>
     </ul>
     <p>Різницю до 5 центів на слух майже не помітно, тому в цих межах струна вважається настроєною.</p>
+    <h3>Як читати «Хвилю»</h3>
+    <ul>
+      <li><strong>Числа внизу</strong> (−40, −20, 0, +20, +40) — шкала в центах. <strong>0</strong> посередині — точна нота.</li>
+      <li><strong>Лінія</strong> показує, як змінювалася висота за останні секунди. Ліворуч від середини — занизько, праворуч — зависоко.</li>
+      <li><strong>Число біля точки</strong> — відхилення просто зараз.</li>
+      <li><strong>Зелена смуга</strong> — до 5 центів: веди лінію туди.</li>
+    </ul>
     <button class="sheet-main" type="button" data-close>Зрозуміло</button>
   </dialog>
 
