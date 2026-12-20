@@ -190,7 +190,7 @@ main {
   vertical-align: baseline;
 }
 
-/* Тиша: замість порожніх значень — медіатор, що тихо «дихає». */
+/* Тиша: замість порожніх значень — медіатор, що повільно погойдується, ніби підвішений. */
 .note-idle {
   display: none;
   width: 0.72em;
@@ -198,16 +198,18 @@ main {
   margin-top: 0.14em;
   color: var(--text-dim);
   stroke-width: 1;
-  animation: breathe 3s ease-in-out infinite;
+  opacity: 0.7;
+  transform-origin: 50% 0;
+  animation: sway 2.4s ease-in-out infinite alternate;
 }
 
 .note span:empty ~ .note-idle {
   display: inline-block;
 }
 
-@keyframes breathe {
-  0%, 100% { opacity: 0.35; }
-  50% { opacity: 0.8; }
+@keyframes sway {
+  from { transform: rotate(-6deg); }
+  to { transform: rotate(6deg); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -962,6 +964,11 @@ main {
   transform: rotate(12deg);
   transform-origin: 12px 16.5px;
   animation: swing 3s ease-in-out infinite alternate;
+}
+
+@keyframes breathe {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.8; }
 }
 
 @keyframes swing {
