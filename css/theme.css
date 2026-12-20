@@ -31,6 +31,15 @@
   --axis-edge: rgba(242, 244, 245, 0);
   --slider: #f2f4f5; /* повзунок «Шкали»: не має зливатися із зеленою зоною */
   --scale: #7d878e; /* підписи шкали */
+
+  /* Гриф на діаграмах (js/ui/fretboard.js): дерево, світлі струни, зелені пальці. */
+  --wood: #4a3425;
+  --inlay: #6d5442;
+  --fret: #9c8b7b;
+  --nut: #e6dccb;
+  --string: #efe6d6;
+  --finger: #4ade80;
+  --finger-text: #14181c;
 }
 
 :root[data-theme="light"] {
@@ -61,6 +70,14 @@
   --axis-edge: rgba(26, 32, 37, 0);
   --slider: #1a2025;
   --scale: #5d6870;
+
+  --wood: #7d5738;
+  --inlay: #a98765;
+  --fret: #d8c3a8;
+  --nut: #35261b;
+  --string: #fff8ea;
+  --finger: #5ee68f;
+  --finger-text: #14181c;
 }
 
 /* Тло за вікнами, однакове в обох темах. Старі браузери не передають сюди змінних із :root. */

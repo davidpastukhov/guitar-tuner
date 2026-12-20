@@ -40,6 +40,7 @@
     import { createNoteSwitch } from '../js/tuner/note-switch.js';
     import { createMedianFilter, detectPitch, rms } from '../js/tuner/pitch.js';
     import { chooseTuning, currentTuning } from '../js/tuner/tuning-choice.js';
+    import { CHORDS, parseFrets } from '../js/chords/chords.js';
     import { INSTRUMENTS } from '../js/tuner/tunings.js';
     import { VISUALIZATIONS } from '../js/tuner/visualizations/index.js';
     import { createCentsSmoother } from '../js/tuner/smoothing.js';
@@ -146,6 +147,27 @@
     for (const { name, notes } of guitar.tunings) {
       const rising = notes.every((note, i) => i === 0 || parseNote(note).midi > parseNote(notes[i - 1]).midi);
       report(`Гітара · ${name}: струни за зростанням`, rising, notes.join(' '));
+    }
+
+    // Акорди: аплікатури — точно ті, що в завданні, і кожна справді складається з нот акорду.
+    const chordList = (id) => CHORDS[id].map(({ name, frets }) => `${name} ${frets}`).join(', ');
+    report('Акорди гітари: аплікатури', chordList('guitar')
+      === 'C x32010, G 320003, D xx0232, Am x02210, Em 022000, E 022100, A x02220, Dm xx0231', chordList('guitar'));
+    report('Акорди укулеле: аплікатури', chordList('ukulele') === 'C 0003, G 0232, Am 2000, F 2010', chordList('ukulele'));
+    for (const { id, name: instrument, tunings: [{ notes }] } of INSTRUMENTS) {
+      for (const { name, frets, fingers } of CHORDS[id]) {
+        const root = parseNote(`${name[0]}4`).midi;
+        const triad = [0, name.endsWith('m') ? 3 : 4, 7].map((step) => (root + step) % 12);
+        const positions = parseFrets(frets);
+        const heard = positions.flatMap((fret, i) => (fret === 'x' ? [] : [(parseNote(notes[i]).midi + fret) % 12]));
+        const isChord = triad.every((note) => heard.includes(note)) && heard.every((note) => triad.includes(note));
+        // Палець потрібен рівно там, де струну притиснуто, і кожен палець — один.
+        const pressed = positions.map((fret) => fret > 0).join();
+        const used = parseFrets(fingers).filter((finger) => finger > 0);
+        const isPlayable = positions.length === notes.length && pressed === parseFrets(fingers).map((finger) => finger > 0).join()
+          && new Set(used).size === used.length;
+        report(`${instrument}, акорд ${name}: ноти й пальці`, isChord && isPlayable, `${frets}, пальці ${fingers}`);
+      }
     }
 
     // Укулеле: перша струна вища за другу, тому струну визначає частота, а не порядок.
@@ -307,6 +329,8 @@
         [LARGE, ['in-tune', 'near', 'off', 'slider', 'first-beat', 'favorite'], ['bg']],
         [LARGE, ['accent'], ['bg', 'surface', 'tab-pill']],
         [LARGE, ['accent-inverse'], ['text']],
+        [LARGE, ['string', 'finger'], ['wood']],
+        [TEXT, ['finger-text'], ['finger']],
       ]) {
         for (const color of colors) {
           for (const background of backgrounds) {
