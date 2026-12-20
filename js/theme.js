@@ -51,6 +51,8 @@ export function createTheme({ id, onChange }) {
     readColors();
     // Колір рядка стану Android.
     document.querySelector('meta[name="theme-color"]').content = COLORS.background;
+    // Без цього браузер телефона може сам затемнити сторінку, коли система темна.
+    document.querySelector('meta[name="color-scheme"]').content = isLight ? 'only light' : 'dark';
   }
 
   systemLight.addEventListener('change', () => {

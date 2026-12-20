@@ -45,7 +45,7 @@
 }
 
 :root[data-theme="light"] {
-  color-scheme: light;
+  color-scheme: only light; /* only: браузер не затемнює світлу тему сам */
   --bg: #eef1f3;
   --surface: #ffffff;
   --tab-bar: #dfe5e9;

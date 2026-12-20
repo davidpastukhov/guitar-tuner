@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#14181c">
+  <meta name="color-scheme" content="dark">
   <title>Гітарний тюнер</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/png" href="./icons/icon-192.png">
@@ -16,6 +17,7 @@
       const { theme } = JSON.parse(localStorage.getItem('guitar-tuner-settings')) ?? {};
       if (theme === 'light' || (theme === 'system' && matchMedia('(prefers-color-scheme: light)').matches)) {
         document.documentElement.dataset.theme = 'light';
+        document.querySelector('meta[name="color-scheme"]').content = 'only light';
       }
     } catch {
       // Налаштування недоступні або пошкоджені: лишається темна.

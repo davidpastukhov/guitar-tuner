@@ -6,6 +6,7 @@
   <title>Перевірка тюнера</title>
   <link rel="icon" href="data:,">
   <meta name="theme-color" content="">
+  <meta name="color-scheme" content="">
   <link rel="stylesheet" href="../css/theme.css">
   <link rel="stylesheet" href="./tests.css">
 </head>
@@ -343,6 +344,11 @@
       }
       report(`${name}: колір рядка стану`, document.querySelector('meta[name="theme-color"]').content === read('bg'),
         read('bg'));
+      // «only» забороняє браузеру самому затемнювати світлу тему (Samsung S25 Ultra).
+      const scheme = document.querySelector('meta[name="color-scheme"]').content;
+      const words = (value) => value.split(' ').sort().join(' ');
+      report(`${name}: автозатемнення вимкнено`, words(scheme) === words(id === 'light' ? 'only light' : 'dark')
+        && words(style.colorScheme) === words(scheme), `${scheme}; ${style.colorScheme}`);
     }
     theme.select('dark');
 
