@@ -53,6 +53,7 @@ export function createTunerUi({
   let hasCents = true; // велике число центів; false, якщо центи показує візуалізація
 
   const centsHint = document.getElementById('cents-hint');
+  const guides = document.querySelectorAll('[data-visualization]'); // «Як читати…» у вікні про центи
 
   setUpInfo(document.getElementById('tuner'));
   micButton.addEventListener('click', onMicRequest);
@@ -172,12 +173,13 @@ export function createTunerUi({
       refreshIdle();
     },
 
-    /** Ховає велике число центів, якщо його вже показує візуалізація. */
-    setCentsVisible(visible) {
-      hasCents = visible;
-      cents.parentElement.hidden = !visible;
+    /** showsCents — візуалізація сама показує число центів, тож велике не потрібне. */
+    setVisualization(id, showsCents) {
+      hasCents = !showsCents;
+      cents.parentElement.hidden = showsCents;
       // Пояснення про центи має бути доступне і без великого числа.
-      centsHint.hidden = visible;
+      centsHint.hidden = !showsCents;
+      for (const guide of guides) guide.hidden = guide.dataset.visualization !== id;
       if (isIdle) refreshIdle();
     },
 

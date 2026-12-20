@@ -50,7 +50,7 @@ function draw() {
     context.fillRect(toX(cents) - 0.5, middle - length / 2, 1, length);
   });
   const labelY = middle + BAR.sliderHeight / 2 + VISUAL.labelSize * 1.5;
-  drawScaleLabels(view, (cents) => ({ x: toX(cents), y: labelY }));
+  drawScaleLabels(view, BAR.labelled, (cents) => ({ x: toX(cents), y: labelY }));
   if (value) drawSlider(middle);
 }
 

@@ -41,13 +41,13 @@ export function centsToPosition(cents) {
   return Math.max(-1, Math.min(1, cents / VISUAL.rangeCents));
 }
 
-/** Підписи шкали, однакові в усіх візуалізаціях. place(cents) повертає { x, y } центра. */
-export function drawScaleLabels({ context }, place) {
+/** Підписи поділок labelled, центи. place(cents) повертає { x, y } центра підпису. */
+export function drawScaleLabels({ context }, labelled, place) {
   context.fillStyle = COLORS.scale;
   context.font = `500 ${VISUAL.labelSize}px system-ui, sans-serif`;
   context.textAlign = 'center';
   context.textBaseline = 'middle';
-  for (const cents of VISUAL.labelled) {
+  for (const cents of labelled) {
     const { x, y } = place(cents);
     context.fillText(formatCents(cents), x, y);
   }

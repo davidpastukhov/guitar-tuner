@@ -101,7 +101,7 @@ export function createTuner(settings, { onTuningOpen, onThemeChange }) {
     visualization?.destroy();
     visualization = module;
     visualization.init(canvas);
-    ui.setCentsVisible(!visualization.showsCents);
+    ui.setVisualization(entry.id, visualization.showsCents);
   }
 
   function changeMode(mode) {

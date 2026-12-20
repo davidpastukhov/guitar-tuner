@@ -57,7 +57,7 @@ function draw() {
   drawZone(dial);
   drawArc(dial);
   forEachTick((cents, isMajor) => drawTick(dial, cents, isMajor));
-  drawScaleLabels(view, (cents) => pointAt(dial, cents, dial.radius + VISUAL.labelSize * 1.2));
+  drawScaleLabels(view, NEEDLE.labelled, (cents) => pointAt(dial, cents, dial.radius + VISUAL.labelSize * 1.2));
   if (value) drawNeedle(dial);
   drawHub(dial);
 }

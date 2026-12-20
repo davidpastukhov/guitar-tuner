@@ -431,6 +431,9 @@
 
     const ids = VISUALIZATIONS.map(({ id }) => id);
     report('Візуалізації: унікальні id', new Set(ids).size === ids.length, ids.join(', '));
+    const page = new DOMParser().parseFromString(await (await fetch('../index.html')).text(), 'text/html');
+    const guides = [...page.querySelectorAll('#cents-info [data-visualization]')].map(({ dataset }) => dataset.visualization);
+    report('Візуалізації: у кожної своє пояснення', String(guides) === String(ids), guides.join(', '));
     for (const { name, load } of VISUALIZATIONS) {
       const module = await load();
       const isComplete = ['init', 'update', 'destroy'].every((key) => typeof module[key] === 'function')

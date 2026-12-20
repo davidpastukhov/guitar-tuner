@@ -78,7 +78,7 @@ function draw(now) {
     drawLine(isCurrent ? [...points, head] : points, now);
   });
   fadeEdges();
-  drawScaleLabels(view, (cents) => ({ x: toX(cents), y: view.height - WAVE.axisHeight / 2 }));
+  drawScaleLabels(view, WAVE.labelled, (cents) => ({ x: toX(cents), y: view.height - WAVE.axisHeight / 2 }));
   if (head) drawHead(now);
 }
 
