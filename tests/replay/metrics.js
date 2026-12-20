@@ -58,7 +58,7 @@ const top = (counts) => {
 export function emptyMeasure() {
   return {
     counted: 0, wrongStrikes: 0, wrongFrames: 0, shownFrames: 0, wrongAs: {}, extraSwitches: [], latencies: [], missed: 0,
-    spreads: [], errors: [], loud: [], noise: { checked: 0, seconds: 0, episodes: 0, bySegment: {} },
+    spreads: [], errors: [], loud: [], noise: { checked: 0, seconds: 0, episodes: 0, bySegment: {} }, problems: [],
   };
 }
 
@@ -75,6 +75,7 @@ export function addMeasure(a, b) {
   a.spreads.push(...b.spreads);
   a.errors.push(...b.errors);
   a.loud.push(...b.loud);
+  a.problems.push(...(b.problems ?? []));
   a.noise.checked += b.noise.checked;
   a.noise.seconds += b.noise.seconds;
   a.noise.episodes += b.noise.episodes;
@@ -130,7 +131,10 @@ export function measureFile(frames, { take, notes, targets, frameHz }, { strikes
         if (isShown) {
           m.noise.seconds += 1 / frameHz;
           m.noise.bySegment[segment.id] = (m.noise.bySegment[segment.id] ?? 0) + 1 / frameHz;
-          if (!wasShown) m.noise.episodes++;
+          if (!wasShown) {
+            m.noise.episodes++;
+            m.problems.push({ time: time[n], text: `нота на шумі (${segment.id}): ${notes[index[n]]}` });
+          }
         }
         wasShown = isShown;
       }
@@ -145,6 +149,7 @@ export function measureFile(frames, { take, notes, targets, frameHz }, { strikes
     const shownBefore = first > 0 ? index[first - 1] : -1;
     let latency = null;
     let wrong = 0;
+    const shownWrong = [];
     for (let n = first; n < time.length && time[n] < strike.end; n++) {
       const elapsed = time[n] - strike.time;
       if (elapsed < RULES.startSeconds || index[n] < 0) continue;
@@ -153,13 +158,20 @@ export function measureFile(frames, { take, notes, targets, frameHz }, { strikes
         latency ??= elapsed;
       } else if (!(index[n] === shownBefore && elapsed < RULES.oldSeconds)) {
         wrong++;
+        shownWrong.push(index[n]);
         const pair = `${notes[strike.string]} → ${notes[index[n]]}`;
         m.wrongAs[pair] = (m.wrongAs[pair] ?? 0) + 1;
       }
     }
     m.wrongFrames += wrong;
-    if (wrong) m.wrongStrikes++;
-    if (latency === null) m.missed++;
+    if (wrong) {
+      m.wrongStrikes++;
+      m.problems.push({ time: strike.time, text: `не та струна: ${notes[strike.string]} → ${[...new Set(shownWrong)].map((i) => notes[i]).join(', ')}, ${wrong} кадрів` });
+    }
+    if (latency === null) {
+      m.missed++;
+      m.problems.push({ time: strike.time, text: `${notes[strike.string]} не показано` });
+    }
     else m.latencies.push(latency);
 
     // Стійкий звук: розкид показаних центів і похибка відносно справжньої висоти.
@@ -183,6 +195,7 @@ export function measureFile(frames, { take, notes, targets, frameHz }, { strikes
         if (index[n] === strike.string) jump = Math.max(jump, Math.abs(cents[n]));
       }
       m.loud.push({ time: strike.time, jump });
+      if (jump > RULES.redCents) m.problems.push({ time: strike.time, text: `сильний удар: ${notes[strike.string]} до ${jump.toFixed(1)} цента` });
     }
   }
 
@@ -195,7 +208,10 @@ export function measureFile(frames, { take, notes, targets, frameHz }, { strikes
     if (lastShown >= 0 && index[n] !== lastShown) {
       while (o < onsetTimes.length && onsetTimes[o] <= time[n]) o++;
       const lastOnset = o > 0 ? onsetTimes[o - 1] : -Infinity;
-      if (time[n] - lastOnset > RULES.switchSeconds) m.extraSwitches.push({ time: time[n], from: notes[lastShown], to: notes[index[n]] });
+      if (time[n] - lastOnset > RULES.switchSeconds) {
+        m.extraSwitches.push({ time: time[n], from: notes[lastShown], to: notes[index[n]] });
+        m.problems.push({ time: time[n], text: `перемикання без удару: ${notes[lastShown]} → ${notes[index[n]]}` });
+      }
     }
     lastShown = index[n];
   }

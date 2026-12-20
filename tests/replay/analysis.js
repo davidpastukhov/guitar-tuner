@@ -4,7 +4,7 @@
 import { centsBetween, nearestIndex, noteFrequency } from '../../js/tuner/notes.js';
 import { INSTRUMENTS } from '../../js/tuner/tunings.js';
 import {
-  bandPower, cents, envelope, fft, findFundamental, gainedSpectrum, median, nextPow2, percentile,
+  bandPower, cents, envelope, fft, findFundamental, gainedSpectrum, harmonicShare, median, nextPow2, percentile,
   powerSpectrum, refineFundamental,
 } from './dsp.js';
 
@@ -25,6 +25,12 @@ export const LABEL = {
   steadyTo: 1.6,
   stableCents: 4, // висота на усталеному відрізку змінюється не більше — звук стійкий
   afterChordSeconds: 1.5, // запис 3: після акорду нота ще справжня
+  // Не удар: гучність після (0,03–0,2 с) не зросла відносно 0,12 с до — глушіння, дотик пальця перед щипком.
+  // Зросла менше ніж у weakRise раз і нової струни не чути — кілок крутять, поки струна звучить.
+  // На записах david: удари — від 11 раз (повторний щипок, що ще звучить, — від 4), глушіння — до 1,3, кілок — до 2,5.
+  minRise: 1,
+  weakRise: 2.5,
+  octaveShare: 0.6, // висота вдвічі (втричі) вища, біля струни строю, пояснює хоч таку частку того, що знайдена
 };
 
 /** Що за запис: { instrument, kind, take, notes, targets, frameHz, steps }. name — шлях або назва файлу. */
@@ -97,6 +103,11 @@ export function findOnsets(samples, sampleRate) {
     }
     found.push({ time, level: after, flux: flux[n] });
   }
+  for (const onset of found) {
+    const at = onset.time * sampleRate;
+    const before = rmsOf(samples, at - 0.12 * sampleRate, at - 0.01 * sampleRate);
+    onset.rise = rmsOf(samples, at + 0.03 * sampleRate, at + 0.2 * sampleRate) / Math.max(before, floor);
+  }
   return { onsets: found, floor, level, hopSeconds: hop / sampleRate };
 }
 
@@ -129,8 +140,9 @@ function trackPitch(samples, sampleRate, start, until, hz, floor) {
   const length = LABEL.trackSeconds * sampleRate;
   for (let t = start; t + LABEL.trackSeconds <= until; t += LABEL.trackHopSeconds) {
     const from = t * sampleRate;
+    const rms = rmsOf(samples, from, from + length);
     // Звук згас до рівня тиші.
-    if (rmsOf(samples, from, from + length) < floor * 1.5) break;
+    if (rms < floor * 1.5) break;
     const spectrum = powerSpectrum(samples, sampleRate, from, from + length, { pad: 4, maxHz: 8 * hz + 100 });
     const next = refineFundamental(spectrum, hz, { toleranceCents: 35 });
     if (!next) break;
@@ -143,8 +155,34 @@ function trackPitch(samples, sampleRate, start, until, hz, floor) {
 /**
  * Удари записів 1 і 2 з висотою: [{ time, end, level, clipped, string, hz, cents, steadyHz, isStable, track,
  * strength, doubt }]. doubt — чому удар сумнівний (тоді він не рахується) або null.
+ * Події, що не є ударами (глушіння, дотик, кілок), позначаються в onsets як ignored (причина) і пропускаються:
+ * вони не обривають звучання попереднього удару.
  */
-export function labelStrikes(samples, sampleRate, { take, targets }, { onsets, floor }) {
+export function labelStrikes(samples, sampleRate, info, { onsets, floor }) {
+  const first = labelEach(samples, sampleRate, info, onsets, floor);
+  const kept = [];
+  let previous = null;
+  first.forEach((strike, i) => {
+    const onset = onsets[i];
+    delete onset.ignored;
+    const rise = onset.rise ?? Infinity;
+    let reason = null;
+    if (rise < LABEL.minRise) reason = 'гучність не зросла: глушіння чи дотик';
+    else if (rise < LABEL.weakRise && (strike.string === null || strike.doubt)) reason = 'гучність майже не зросла, нової ноти немає';
+    else if (rise < LABEL.weakRise && previous && strike.string === previous.string) reason = 'та сама струна звучить далі';
+    if (reason) {
+      onset.ignored = reason;
+      return;
+    }
+    kept.push(onset);
+    if (strike.string !== null) previous = strike;
+  });
+  const strikes = labelEach(samples, sampleRate, info, kept, floor);
+  if (info.take === '1-strings') markStrength(strikes);
+  return strikes;
+}
+
+function labelEach(samples, sampleRate, { take, targets }, onsets, floor) {
   const strikes = [];
   onsets.forEach((onset, i) => {
     const time = onset.time;
@@ -168,8 +206,19 @@ export function labelStrikes(samples, sampleRate, { take, targets }, { onsets, f
     const scale = Math.max(1, span / Math.max(0.02, time - 0.02 - beforeFrom));
     const gained = gainedSpectrum(after, { ...before, power: before.power.map((value) => value * scale) });
     const gainedShare = bandPower(gained, 50, 5000) / (bandPower(after, 50, 5000) || 1);
-    const found = findFundamental(gained, { targets, nearCents: LABEL.nearCents });
-    if (!found || gainedShare < LABEL.minGained) {
+    let found = findFundamental(gained, { targets, nearCents: LABEL.nearCents });
+    // Повторний щипок струни, що ще звучить: нового майже не додалося, але в самому звуці після удару
+    // чітко чути ту саму струну, що й у попередньому ударі.
+    const previous = strikes.at(-2);
+    if ((!found || gainedShare < LABEL.minGained || found.share < LABEL.minShare) && previous?.string != null) {
+      const direct = findFundamental(after, { targets, nearCents: LABEL.nearCents });
+      if (direct && direct.share >= LABEL.minShare && nearestIndex(direct.hz, targets) === previous.string
+        && Math.abs(centsBetween(direct.hz, previous.steadyHz)) < LABEL.nearCents) {
+        found = direct;
+        strike.repeated = true;
+      }
+    }
+    if (!found || (gainedShare < LABEL.minGained && !strike.repeated)) {
       strike.doubt = 'від удару майже нічого не додалося';
       return;
     }
@@ -177,6 +226,7 @@ export function labelStrikes(samples, sampleRate, { take, targets }, { onsets, f
       strike.doubt = `неясна висота (${Math.round(found.share * 100)} %)`;
       return;
     }
+    found = octaveUp(strike.repeated ? after : gained, found, targets);
     const hz = refineFundamental(after, found.hz) ?? found.hz;
     strike.track = trackPitch(samples, sampleRate, time + 0.12, end - 0.03, hz, floor);
     const steady = strike.track.filter((point) => point.time >= time + LABEL.steadyFrom && point.time <= time + LABEL.steadyTo);
@@ -191,9 +241,10 @@ export function labelStrikes(samples, sampleRate, { take, targets }, { onsets, f
     strike.share = found.share;
     if (take === '1-strings' && Math.abs(strike.cents) > LABEL.farCents) {
       strike.doubt = `далеко від строю (${Math.round(strike.cents)} центів)`;
+    } else if (Math.abs(strike.cents) > LABEL.nearCents) {
+      strike.doubt = `далеко від будь-якої струни (${Math.round(strike.cents)} центів)`;
     }
   });
-  if (take === '1-strings') markStrength(strikes);
   return strikes;
 }
 
@@ -256,4 +307,20 @@ export function noiseSegments({ steps }, duration) {
     }
   });
   return segments;
+}
+
+/**
+ * Помилка на октаву вниз: висота далеко від усіх струн строю, а вдвічі (втричі) вища — біля струни й пояснює
+ * звук майже так само (не менш ніж на LABEL.octaveShare від знайденої). Тоді береться вища.
+ */
+function octaveUp(spectrum, found, targets) {
+  const isNear = (f) => targets.some((target) => Math.abs(cents(f, target)) <= LABEL.nearCents);
+  if (isNear(found.hz)) return found;
+  const total = bandPower(spectrum, 50, 5000);
+  for (const k of [2, 3]) {
+    const f = found.hz * k;
+    const share = harmonicShare(spectrum, f, total);
+    if (isNear(f) && share >= found.share * LABEL.octaveShare) return { hz: f, share };
+  }
+  return found;
 }

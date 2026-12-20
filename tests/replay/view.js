@@ -67,6 +67,14 @@ export function drawRecording(result) {
       g.fillText('сильно', x(onset.time) + 3, HEIGHT - LEVEL_HEIGHT - 6);
     }
   }
+  // Не удари (глушіння, дотик, кілок): коротка позначка внизу.
+  g.strokeStyle = 'rgba(96, 165, 250, 0.6)';
+  for (const onset of result.ignored ?? []) {
+    g.beginPath();
+    g.moveTo(x(onset.time), HEIGHT - LEVEL_HEIGHT - 16);
+    g.lineTo(x(onset.time), HEIGHT - LEVEL_HEIGHT);
+    g.stroke();
+  }
   g.setLineDash([]);
 
   // Насправді: висота кожного врахованого удару.

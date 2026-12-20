@@ -94,7 +94,7 @@
       const doubts = strikes.filter((strike) => strike.doubt);
       const line = `**${name}** — ${info.instrument}, запис ${info.take ?? '?'}, ${fmt(duration, 1)} с, ${result.sampleRate} Гц, `
         + `${info.frameHz} кадрів/с${info.phone ? `, ${info.phone}` : ''}; ударів ${onsets.length}`
-        + (info.take === '3-noise' ? '' : `, враховано ${counted}, сумнівних ${doubts.length}`);
+        + (info.take === '3-noise' ? '' : `, враховано ${counted}, сумнівних ${doubts.length}, не удари (глушіння, дотик, кілок) — ${result.ignored?.length ?? 0}`);
       return { line, doubts };
     }
 
@@ -109,6 +109,7 @@
         const { line, doubts } = describeFile(entry);
         details.push(`- ${line}`);
         for (const strike of doubts) details.push(`  - ${fmt(strike.time)} с: ${strike.doubt}`);
+        for (const problem of item.result?.measure.problems ?? []) details.push(`  - ⚠ ${fmt(problem.time)} с: ${problem.text}`);
         if (item.error) {
           report(`${name}: розбір`, false, item.error);
           return;
