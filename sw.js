@@ -3,7 +3,7 @@
 // запуску, тому файли різних версій не змішуються.
 
 // Хеш умісту файлів. Після будь-яких змін онови: правильне значення показує tests/pwa.html.
-const VERSION = '539b596c7f53';
+const VERSION = 'dde6e69ff8dc';
 
 const FILES = [
   './index.html',
@@ -14,6 +14,7 @@ const FILES = [
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
   './js/config.js',
+  './js/info.js',
   './js/main.js',
   './js/metronome/background-audio.js',
   './js/metronome/meters.js',

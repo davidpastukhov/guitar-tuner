@@ -85,12 +85,12 @@
         <div class="values-row">
           <dl class="values">
             <div hidden>
-              <dt>Центи <button class="info-button" type="button" data-cents-info aria-label="Що таке цент?"><svg width="16" height="16" aria-hidden="true"><use href="#info"/></svg></button></dt>
+              <dt>Центи <button class="info-button" type="button" data-info="cents-info" aria-label="Що таке цент?"><svg width="16" height="16" aria-hidden="true"><use href="#info"/></svg></button></dt>
               <dd id="cents"></dd>
             </div>
             <div class="frequency"><dt>Гц</dt><dd id="frequency"></dd></div>
           </dl>
-          <p id="cents-hint" class="cents-hint">Центи <button class="info-button" type="button" data-cents-info aria-label="Що таке цент?"><svg width="16" height="16" aria-hidden="true"><use href="#info"/></svg></button></p>
+          <p id="cents-hint" class="cents-hint">Центи <button class="info-button" type="button" data-info="cents-info" aria-label="Що таке цент?"><svg width="16" height="16" aria-hidden="true"><use href="#info"/></svg></button></p>
         </div>
         <p id="status" class="status" role="status"></p>
         <button id="mic-button" class="mic-button" type="button" hidden>Увімкнути мікрофон</button>
@@ -135,7 +135,7 @@
             <button id="tap" class="tap-button" type="button" data-swipe aria-describedby="tap-hint">Настукати</button>
             <button id="bpm-double" class="tap-button" type="button" data-swipe aria-label="Удвічі швидше">×2</button>
           </div>
-          <p id="tap-hint" class="tap-hint">Торкайся «Настукати» в ритм пісні, і метроном сам підбере темп</p>
+          <p class="tap-hint"><span id="tap-hint">Торкайся «Настукати» в ритм пісні, і метроном сам підбере темп</span> <button class="info-button" type="button" data-info="tap-info" aria-label="Як працює «Настукати»?"><svg width="16" height="16" aria-hidden="true"><use href="#info"/></svg></button></p>
         </div>
         <p id="metronome-status" class="status" role="status"></p>
       </div>
@@ -244,6 +244,21 @@
       <li><strong>+12</strong> — звучить зависоко, послаб струну.</li>
     </ul>
     <p>Різницю до 5 центів на слух майже не помітно, тому в цих межах струна вважається настроєною.</p>
+    <button class="sheet-main" type="button" data-close>Зрозуміло</button>
+  </dialog>
+
+  <dialog id="tap-info" class="sheet" aria-labelledby="tap-info-title">
+    <h2 id="tap-info-title" tabindex="-1" autofocus>Як працює «Настукати»</h2>
+    <p>Увімкни пісню й торкайся кнопки рівно на кожну долю — так, як тупаєш ногою під музику. У розмірі 6/8 — на кожну з шести восьмих.</p>
+    <ul>
+      <li><strong>1-й дотик</strong> — лише початок відліку, темп ще не змінюється.</li>
+      <li><strong>2-й дотик</strong> — з'являється перший приблизний темп.</li>
+      <li><strong>5–6 дотиків</strong> — темп уже точний.</li>
+    </ul>
+    <p><strong>Як рахується темп.</strong> Це середнє за останніми 6 дотиками. Тому один неточний дотик лише трохи зсуне число, а коли пісня змінила темп, треба настукати ще кілька разів.</p>
+    <p><strong>Почати заново.</strong> Зачекай понад 2 секунди: наступний дотик знову буде першим.</p>
+    <p><strong>Вийшло вдвічі швидше чи повільніше?</strong> Натисни ÷2 або ×2.</p>
+    <p>Межі — від 30 до 250 BPM. Якщо з кнопки почати свайп, це не рахується дотиком.</p>
     <button class="sheet-main" type="button" data-close>Зрозуміло</button>
   </dialog>
 

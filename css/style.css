@@ -573,7 +573,7 @@ main {
 .info-button::after {
   content: '';
   position: absolute;
-  inset: -14px -16px -14px -4px; /* ліворуч — слово «Центи», воно не натискається */
+  inset: -14px -16px -14px -4px; /* ліворуч — текст, він не натискається */
 }
 
 .cents-hint {

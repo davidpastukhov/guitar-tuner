@@ -1,6 +1,7 @@
 // Екран тюнера: нота, центи, частота, стан, режим і кнопки струн.
 
 import { A4, TUNING } from '../config.js';
+import { setUpInfo } from '../info.js';
 import { formatCents, parseNote } from './notes.js';
 
 const ERROR_TEXT = {
@@ -52,15 +53,8 @@ export function createTunerUi({
   let hasCents = true; // велике число центів; false, якщо центи показує візуалізація
 
   const centsHint = document.getElementById('cents-hint');
-  const centsInfo = document.getElementById('cents-info');
 
-  for (const button of document.querySelectorAll('[data-cents-info]')) {
-    button.addEventListener('click', () => centsInfo.showModal());
-  }
-  centsInfo.addEventListener('click', (event) => {
-    // Дотик до кнопки або повз вікно: тоді ціллю є саме тло dialog.
-    if (event.target === centsInfo || event.target.closest('[data-close]')) centsInfo.close();
-  });
+  setUpInfo(document.getElementById('tuner'));
   micButton.addEventListener('click', onMicRequest);
   document.getElementById('settings-button').addEventListener('click', onSettingsOpen);
   tuningButton.addEventListener('click', onTuningOpen);
