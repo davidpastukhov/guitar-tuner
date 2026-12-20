@@ -11,6 +11,11 @@
   outline: none;
 }
 
+/* Навпроти ✕ у змісті кнопки немає, але заголовок лишається по центру. */
+.help-spacer {
+  width: 48px;
+}
+
 .help-body {
   line-height: 1.5;
 }

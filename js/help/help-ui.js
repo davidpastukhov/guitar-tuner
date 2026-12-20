@@ -50,7 +50,8 @@ function createHelp(settings) {
   const body = create('div', 'help-body');
   const back = createButton('icon-button', 'До змісту', showContents, '←');
   const close = createButton('icon-button', 'Закрити довідку', () => dialog.close(), '✕');
-  const dialog = create('dialog', 'settings help', create('header', 'top-bar', back, title, close), body);
+  const header = create('header', 'top-bar');
+  const dialog = create('dialog', 'settings help', header, body);
   dialog.setAttribute('aria-label', TITLE);
   document.body.append(dialog);
 
@@ -61,7 +62,8 @@ function createHelp(settings) {
     sound.stop();
     topic = newTopic;
     title.textContent = text;
-    back.style.visibility = topic ? 'visible' : 'hidden';
+    // Праворуч угорі, де зручно великому пальцю, — крок назад: із теми до змісту, зі змісту до налаштувань.
+    header.replaceChildren(...(topic ? [close, title, back] : [create('span', 'help-spacer'), title, close]));
     body.replaceChildren(...content);
   }
 
