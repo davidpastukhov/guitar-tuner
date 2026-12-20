@@ -102,7 +102,8 @@ export function createTunerUi({
       setValues(index, centsText, frequencyText, message);
     }
     setClass(reading, 'is-idle', isIdle && !reference);
-    // Під кнопкою мікрофона опускати напис нікуди.
+    setClass(reading, 'needs-mic', needsButton);
+    // Напис над кнопкою мікрофона має власні відступи.
     setClass(reading, 'is-lowered', isIdle && hasCents && !needsButton);
     if (reading.style.getPropertyValue('--deviation') !== color) {
       reading.style.setProperty('--deviation', color);

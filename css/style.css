@@ -273,6 +273,28 @@ main {
   color: var(--deviation, var(--text-dim));
 }
 
+/* Мікрофон вимкнено: напис і кнопка — окремий блок, трохи нижче від решти. */
+.reading.needs-mic .status {
+  margin-top: 24px;
+  font-size: 20px;
+  text-wrap: balance;
+}
+
+.reading.needs-mic .mic-button {
+  margin-top: 14px;
+}
+
+/* На низьких екранах місця мало: блок не має виштовхувати кнопки струн. */
+@media (max-height: 700px) {
+  .reading.needs-mic .status {
+    margin-top: 8px;
+  }
+
+  .reading.needs-mic .mic-button {
+    margin-top: 6px;
+  }
+}
+
 .visualization {
   position: relative;
   width: 100%;
