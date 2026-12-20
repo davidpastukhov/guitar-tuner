@@ -1,10 +1,10 @@
-// Повідомлення «Є нова версія» і «Застосунок оновлено». Завантажується після старту, щоб не гальмувати тюнер.
+// Повідомлення «Доступна нова версія» і «Оновлено до v…». Завантажується після старту, щоб не гальмувати тюнер.
 
-import { UPDATE } from './config.js';
+import { APP_VERSION, UPDATE } from './config.js';
 
-const VERSION_KEY = 'guitar-tuner-version'; // версія, що працювала минулого разу
+const VERSION_KEY = 'guitar-tuner-version'; // хеш версії, що працювала минулого разу
 
-/** Версія, яку віддає service worker. */
+/** Хеш версії, яку віддає service worker. */
 function askVersion(worker) {
   return new Promise((resolve) => {
     const { port1, port2 } = new MessageChannel();
@@ -33,7 +33,7 @@ export function watchForUpdates(registration) {
 
   // Нова версія завантажена повністю й чекає. Без controller це перше встановлення.
   function check() {
-    if (registration.waiting && serviceWorker.controller) show('Є нова версія', true);
+    if (registration.waiting && serviceWorker.controller) show('Доступна нова версія', true);
   }
 
   // Якщо застосунок закрили, не натиснувши «Оновити», браузер сам умикає нову версію з
@@ -44,7 +44,7 @@ export function watchForUpdates(registration) {
     localStorage.setItem(VERSION_KEY, version);
     // Перше встановлення — не оновлення. Новіша версія вже чекає — важливіше сказати про неї.
     if (previous === null || previous === version || !banner.hidden) return;
-    show('Застосунок оновлено', false);
+    show(`Оновлено до v${APP_VERSION}`, false);
     setTimeout(() => {
       if (button.hidden) hide(); // поки показували, могла з'явитися ще новіша
     }, UPDATE.doneMs);
@@ -76,6 +76,11 @@ export function watchForUpdates(registration) {
     lastCheck = Date.now();
     registration.update().catch(() => {}); // немає інтернету
   }
+
+  // Поки застосунок на екрані. Закритого повідомлення це не повертає: нагадаємо при поверненні.
+  setInterval(() => {
+    if (!document.hidden) lookForUpdate();
+  }, UPDATE.periodMs);
 
   registration.addEventListener('updatefound', watchInstalling);
   watchInstalling();

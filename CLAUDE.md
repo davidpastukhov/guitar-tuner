@@ -27,5 +27,6 @@
 - Запуск: `start.cmd` → `http://localhost:8000/` (зупинка — Ctrl+C). Через `file://` не працює.
 - Тести: `http://localhost:8000/tests/pitch.html` (тюнер, налаштування, контраст тем) і `…/tests/metronome.html`, `…/tests/pwa.html` (офлайн).
 - **Після будь-яких змін у файлах застосунку** відкрий `tests/pwa.html` і онови `VERSION` (та список `FILES`) у `sw.js`: інакше встановлений застосунок не отримає змін.
+- **Перед публікацією** (`git push`) збільши `APP_VERSION` у `js/config.js`: цей номер видно після оновлення («Оновлено до v1.4»).
 - На localhost офлайн-кеш вимкнено, щоб не заважав розробці. Увімкнути: `http://localhost:8000/?sw`.
 - Node і Python на комп'ютері немає. `tools/serve.ps1` виконує PowerShell 5.1: тримати його в ASCII.

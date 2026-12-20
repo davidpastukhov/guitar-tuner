@@ -92,6 +92,12 @@
       const expected = await hashFiles(used);
       report('sw.js: версія актуальна', version === expected,
         version === expected ? version : `впиши в sw.js: const VERSION = '${expected}';`);
+      const { APP_VERSION } = await import('../js/config.js');
+      report('Номер версії для користувача', /^\d+\.\d+(\.\d+)?$/.test(APP_VERSION), `v${APP_VERSION}`);
+      // Поки застосунок відкрито, нова версія вмикається лише на прохання сторінки.
+      const [, onMessage] = /addEventListener\('message', (.*?)\n\}\);/s.exec(worker);
+      report('sw.js: нова версія вмикається лише після «Оновити»', worker.split('skipWaiting').length === 2
+        && /'activate'\) event\.waitUntil\(self\.skipWaiting\(\)\)/.test(onMessage), 'skipWaiting');
     } catch (error) {
       report('Виконання тестів', false, String(error));
     }
