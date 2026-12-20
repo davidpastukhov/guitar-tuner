@@ -1,6 +1,6 @@
 // Екран тюнера: нота, центи, частота, стан, режим і кнопки струн.
 
-import { TUNING } from '../config.js';
+import { A4, TUNING } from '../config.js';
 import { formatCents, parseNote } from './notes.js';
 
 const ERROR_TEXT = {
@@ -37,6 +37,7 @@ export function createTunerUi({
   const micButton = document.getElementById('mic-button');
   const strings = document.getElementById('strings');
   const tuningButton = document.getElementById('tuning-button');
+  const a4Badge = document.getElementById('a4-badge');
   const modeButtons = [...document.querySelectorAll('[data-mode]')];
 
   let notes = [];
@@ -155,6 +156,12 @@ export function createTunerUi({
       stringButtons = names.map(createStringButton);
       strings.replaceChildren(...stringButtons);
       refreshIdle();
+    },
+
+    /** Нагадування, що тюнер налаштований не на звичайні 440 Гц. */
+    setA4(a4) {
+      a4Badge.hidden = a4 === A4.default;
+      a4Badge.textContent = `A4 = ${a4}`;
     },
 
     /** selected — індекс вибраної струни в режимі 'manual'. */

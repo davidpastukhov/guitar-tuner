@@ -106,12 +106,23 @@ main {
   justify-content: space-between;
 }
 
-/* Інструмент і стрій під перемикачем режиму. */
+/* Інструмент і стрій під перемикачем режиму, поруч — A4, якщо воно не 440. */
+.tuning-line {
+  margin-top: 6px;
+  display: flex;
+  justify-content: center;
+}
+
+.a4-badge {
+  flex: none;
+  color: var(--text-dim);
+  font-size: 14px;
+  line-height: 20px;
+}
+
 .tuning-button {
   position: relative;
   z-index: 1; /* велика нота під нею не має перехоплювати дотик */
-  align-self: center;
-  margin-top: 6px;
   padding: 0 12px;
   background: none;
   color: var(--text-dim);
@@ -504,7 +515,7 @@ main {
 }
 
 /* На кольоровому фоні весь текст — основного кольору. */
-.is-minimal #tuner :is(.note, .note sub, .values dt, .status, .icon-button, .tuning-button) {
+.is-minimal #tuner :is(.note, .note sub, .values dt, .status, .icon-button, .tuning-button, .a4-badge) {
   color: var(--text);
 }
 

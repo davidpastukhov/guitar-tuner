@@ -77,6 +77,7 @@ export function createTuner(settings, { onTuningOpen, onThemeChange }) {
       ui.setMode(settings.mode, stringIndex);
     }
     ui.setTuning(`${instrument.name} · ${tuning.name}`, tuning.notes);
+    ui.setA4(settings.a4);
     readySignal.reset();
     forgetPitch();
     clearVisualization();
