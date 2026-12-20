@@ -15,6 +15,7 @@ $mime = @{
     '.svg'  = 'image/svg+xml'
     '.png'  = 'image/png'
     '.ico'  = 'image/x-icon'
+    '.wav'  = 'audio/wav'
 }
 
 $listener = New-Object Net.HttpListener
@@ -45,7 +46,17 @@ try {
             $response.Headers.Add('Cache-Control', 'no-store')
 
             $inside = $path.StartsWith("$root\", [StringComparison]::OrdinalIgnoreCase)
-            if ($inside -and [IO.File]::Exists($path)) {
+            if ($relative -eq '__recordings') {
+                # List of recordings for tests/replay.html, as a JSON array of paths.
+                $folder = Join-Path $root 'tests\recordings'
+                $files = @()
+                if (Test-Path $folder) {
+                    $files = @(Get-ChildItem $folder -Recurse -Filter *.wav | Sort-Object FullName |
+                        ForEach-Object { '"' + $_.FullName.Substring($root.Length + 1).Replace('\', '/').Replace('"', '') + '"' })
+                }
+                $type = 'application/json; charset=utf-8'
+                $bytes = [Text.Encoding]::UTF8.GetBytes('[' + ($files -join ',') + ']')
+            } elseif ($inside -and [IO.File]::Exists($path)) {
                 $type = $mime[[IO.Path]::GetExtension($path).ToLowerInvariant()]
                 if (-not $type) { $type = 'application/octet-stream' }
                 $bytes = [IO.File]::ReadAllBytes($path)

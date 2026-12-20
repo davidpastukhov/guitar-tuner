@@ -37,7 +37,7 @@
 1. [x] `tools/run-tests.ps1` + `tests/report.js` (`?report`): `tests/pitch.html` з командного рядка.
 2. [x] `js/tuner/readout.js`, експорт параметрів мікрофона й вікна з `audio-input.js`; `sw.js`.
 3. [x] `tests/replay/wav.js`, `tests/replay/recording.js`, `tests/record.html` (+ worklet).
-4. [ ] Прогін: декодування, кадри, розмітка, метрики (`tests/replay/*.js`), `tests/replay.html` (графік, таблиця, воркери, `?report`).
+4. [x] Прогін: декодування, кадри, розмітка, метрики (`tests/replay/*.js`), `tests/replay.html` (графік, таблиця, воркери, `?report`).
 5. [ ] Самоперевірка `tests/replay-check.html` на синтезованих записах; виправити, доки розмітка й метрики правильні.
 6. [ ] `tools/pull-recordings.ps1`, `.gitignore`.
 7. [ ] README, ROADMAP, CLAUDE.md, `docs/tuner-recordings.md` (як запускати); `APP_VERSION`, `VERSION`.

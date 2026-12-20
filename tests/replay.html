@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Прогін записів через тюнер</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./tests.css">
+  <style>
+    body { max-width: 1100px; }
+    .scroll { overflow-x: auto; margin: 8px 0 16px; }
+    details { margin: 0 0 12px; }
+    summary { cursor: pointer; padding: 6px 0; }
+    .dim { color: #9aa4ab; }
+    td small { color: #9aa4ab; }
+  </style>
+</head>
+<body>
+  <h1>Прогін записів через тюнер</h1>
+  <p class="dim">Записи з <code>tests/recordings/&lt;інструмент&gt;/</code> (сторінку відкрито через <code>start.cmd</code> або
+    <code>tools/run-tests.ps1 replay</code>) або вибрані тут. Режим «Авто», стандартний стрій інструмента, крок кадрів — як на телефоні запису.
+    Параметри адреси: <code>?only=dad,uke</code> — лише ці інструменти; <code>?file=…</code> — записи, чия назва містить текст.</p>
+  <p><input type="file" id="pick" accept=".wav,audio/wav" multiple></p>
+  <p id="summary">Виконуються…</p>
+  <div id="metrics"></div>
+  <h2>Записи</h2>
+  <div id="files"></div>
+  <h2>Перевірки</h2>
+  <table>
+    <thead><tr><th>Тест</th><th>Результат</th><th></th></tr></thead>
+    <tbody id="results"></tbody>
+  </table>
+
+  <script type="module">
+    import { addMeasure, emptyMeasure, TARGETS, toMarkdown } from './replay/metrics.js';
+    import { drawRecording } from './replay/view.js';
+    import { report, showSummary } from './report.js';
+
+    const params = new URLSearchParams(location.search);
+    const only = params.get('only')?.split(',').map((name) => name.trim().toLowerCase()).filter(Boolean) ?? null;
+    const fileFilter = params.get('file');
+
+    /** Записи по черзі в кількох фонових потоках. jobs — [{ name, url } або { name, buffer }]. */
+    function runAll(jobs, onDone) {
+      const results = [];
+      let next = 0;
+      const threads = Math.max(1, Math.min(jobs.length, (navigator.hardwareConcurrency || 4) - 1));
+      return Promise.all(Array.from({ length: threads }, () => new Promise((resolve) => {
+        const worker = new Worker('./replay/replay-worker.js', { type: 'module' });
+        const feed = () => {
+          if (next === jobs.length) {
+            worker.terminate();
+            resolve();
+            return;
+          }
+          const id = next++;
+          worker.postMessage({ id, ...jobs[id] }, jobs[id].buffer ? [jobs[id].buffer] : []);
+        };
+        worker.addEventListener('message', ({ data }) => {
+          results[data.id] = data;
+          onDone(results.filter(Boolean).length, jobs.length);
+          feed();
+        });
+        worker.addEventListener('error', (event) => {
+          results[next - 1] = { error: event.message };
+          feed();
+        });
+        feed();
+      }))).then(() => results);
+    }
+
+    const fmt = (value, digits = 2) => value.toFixed(digits).replace('.', ',');
+    const pending = []; // збереження графіків, ?png
+
+    function numbers(m) {
+      const sorted = (values) => [...values].sort((a, b) => a - b);
+      const at = (values, p) => (values.length ? sorted(values)[Math.round(p * (values.length - 1))] : null);
+      return {
+        counted: m.counted, wrongStrikes: m.wrongStrikes, wrongFrameShare: m.shownFrames ? m.wrongFrames / m.shownFrames : 0,
+        wrongAs: m.wrongAs, extraSwitches: m.extraSwitches.length,
+        latencyMedian: at(m.latencies, 0.5), latencyP90: at(m.latencies, 0.9), missed: m.missed,
+        spreadMedian: at(m.spreads, 0.5), spreadP90: at(m.spreads, 0.9), errorMedian: at(m.errors, 0.5),
+        loudRed: m.loud.filter(({ jump }) => jump > 15).length, loudCount: m.loud.length,
+        loudMax: m.loud.length ? Math.max(...m.loud.map(({ jump }) => jump)) : null,
+        noiseEpisodes: m.noise.episodes, noiseSeconds: m.noise.seconds, noiseBySegment: m.noise.bySegment,
+        targets: Object.fromEntries(TARGETS.filter(({ info }) => !info).map((target) => [target.id, target.ok(m)])),
+      };
+    }
+
+    function describeFile({ name, result, error }) {
+      if (error) return { line: `**${name}**: помилка — ${error}`, doubts: [] };
+      const { info, strikes, onsets, duration } = result;
+      const counted = strikes.filter((strike) => !strike.doubt).length;
+      const doubts = strikes.filter((strike) => strike.doubt);
+      const line = `**${name}** — ${info.instrument}, запис ${info.take ?? '?'}, ${fmt(duration, 1)} с, ${result.sampleRate} Гц, `
+        + `${info.frameHz} кадрів/с${info.phone ? `, ${info.phone}` : ''}; ударів ${onsets.length}`
+        + (info.take === '3-noise' ? '' : `, враховано ${counted}, сумнівних ${doubts.length}`);
+      return { line, doubts };
+    }
+
+    function render(jobs, results) {
+      const byInstrument = {};
+      const files = document.getElementById('files');
+      files.replaceChildren();
+      const details = [];
+      results.forEach((item, i) => {
+        const name = jobs[i].name;
+        const entry = { name, ...item };
+        const { line, doubts } = describeFile(entry);
+        details.push(`- ${line}`);
+        for (const strike of doubts) details.push(`  - ${fmt(strike.time)} с: ${strike.doubt}`);
+        if (item.error) {
+          report(`${name}: розбір`, false, item.error);
+          return;
+        }
+        const { result } = item;
+        const instrument = result.info.instrument;
+        byInstrument[instrument] ??= emptyMeasure();
+        addMeasure(byInstrument[instrument], result.measure);
+        report(`${name}: розбір`, true, line.replace(/\*\*/g, ''));
+
+        const box = document.createElement('details');
+        const title = document.createElement('summary');
+        title.textContent = line.replace(/\*\*/g, '');
+        box.append(title);
+        if (doubts.length) {
+          const list = document.createElement('p');
+          list.className = 'dim';
+          list.textContent = 'Сумнівні удари (не враховано): ' + doubts.map((s) => `${fmt(s.time)} с — ${s.doubt}`).join('; ');
+          box.append(list);
+        }
+        box.addEventListener('toggle', () => {
+          if (!box.open || box.querySelector('canvas')) return;
+          const scroll = document.createElement('div');
+          scroll.className = 'scroll';
+          scroll.append(drawRecording(result));
+          box.append(scroll);
+        });
+        files.append(box);
+        // ?png — графіки у файли tests/out/files/<запис>.png (лише через tools/run-tests.ps1): їх можна переглянути без браузера.
+        if (params.has('png')) {
+          const canvas = drawRecording(result);
+          pending.push(new Promise((resolve) => canvas.toBlob(resolve, 'image/png')).then((png) => fetch(
+            `../__save?name=${encodeURIComponent(name.split('/').pop().replace(/\.wav$/i, '.png'))}`, { method: 'POST', body: png },
+          )).catch(() => {}));
+        }
+      });
+
+      const names = Object.keys(byInstrument).sort();
+      if (names.length > 1) {
+        byInstrument['усі'] = names.reduce((total, name) => addMeasure(total, structuredClone(byInstrument[name])), emptyMeasure());
+      }
+      for (const name of names) {
+        for (const target of TARGETS) {
+          if (!target.info) report(`${name}: ${target.name}`, target.ok(byInstrument[name]), target.text(byInstrument[name]));
+        }
+      }
+      const table = toMarkdown(byInstrument);
+      document.getElementById('metrics').innerHTML = markdownTable(table);
+      const legend = 'Графік: білим — справжня висота, точками — показ тюнера (зелене — та струна, червоне — інша, '
+        + 'жовте — нота на шумі, сіре — удар не враховано); зелені лінії — враховані удари, сірі пунктирні — сумнівні або шум.';
+      const markdown = ['## Метрики', '', names.length ? table : 'Записів немає.', '', '## Записи', '', ...details].join('\n');
+      return { markdown, legend, data: { instruments: Object.fromEntries(Object.entries(byInstrument).map(([name, m]) => [name, numbers(m)])) } };
+    }
+
+    // Проста таблиця з Markdown, щоб не тримати дві версії.
+    function markdownTable(markdown) {
+      const escape = (text) => text.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+      const rows = markdown.split('\n').filter((line, i) => i !== 1)
+        .map((line) => line.slice(1, -1).split(/(?<!\\)\|/).map((cell) => escape(cell.trim().replaceAll('\\|', '|'))));
+      return `<table><thead><tr>${rows[0].map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${
+        rows.slice(1).map((row) => `<tr>${row.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    }
+
+    async function listRecordings() {
+      try {
+        const response = await fetch('../__recordings', { cache: 'no-store' });
+        if (!response.ok) return [];
+        return (await response.json()).map((path) => ({
+          // Повна адреса: воркер рахував би відносну від себе.
+          name: path.replace(/^tests\/recordings\//, ''), url: new URL(`../${path}`, location.href).href,
+        }));
+      } catch {
+        return [];
+      }
+    }
+
+    const filter = (jobs) => jobs.filter(({ name }) => (!fileFilter || name.includes(fileFilter))
+      && (!only || only.some((instrument) => name.toLowerCase().startsWith(`${instrument}/`) || name.toLowerCase().split('/').pop().startsWith(`${instrument}_`))));
+
+    async function start(jobs) {
+      const summary = document.getElementById('summary');
+      summary.textContent = `Виконуються… 0 з ${jobs.length}`;
+      const started = performance.now();
+      const results = await runAll(jobs, (done, total) => { summary.textContent = `Виконуються… ${done} з ${total}`; });
+      const { markdown, legend, data } = render(jobs, results);
+      const note = document.createElement('p');
+      note.className = 'dim';
+      note.textContent = `${legend} Розбір тривав ${Math.round((performance.now() - started) / 1000)} с.`;
+      document.getElementById('files').prepend(note);
+      return { markdown, data };
+    }
+
+    document.getElementById('pick').addEventListener('change', async ({ target }) => {
+      document.getElementById('results').replaceChildren();
+      const jobs = await Promise.all([...target.files].map(async (file) => ({ name: file.name, buffer: await file.arrayBuffer() })));
+      start(jobs);
+    });
+
+    const jobs = filter(await listRecordings());
+    if (jobs.length) {
+      const extra = await start(jobs);
+      await Promise.all(pending);
+      showSummary(extra);
+    } else {
+      document.getElementById('summary').textContent = 'Записів не знайдено: вибери WAV вище.';
+      showSummary({ markdown: 'Записів немає: tests/recordings/ порожня.' });
+    }
+  </script>
+</body>
+</html>
