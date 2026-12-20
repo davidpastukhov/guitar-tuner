@@ -20,8 +20,8 @@
     import { createLatencyFilter } from '../js/metronome/output-latency.js';
     import { createScheduler } from '../js/metronome/scheduler.js';
     import {
-      CUSTOM_PRESETS_KEY, FAVORITE_PRESETS_KEY, loadCustomPresets, loadFavoritePresets, loadPresetEdits,
-      PRESET_EDITS_KEY, saveCustomPresets, saveFavoritePresets, savePresetEdits,
+      CUSTOM_PRESETS_KEY, loadCustomPresets, loadPresetEdits, loadPresetOrder, OLD_FAVORITES_KEY, orderPresets,
+      PRESET_EDITS_KEY, PRESET_ORDER_KEY, saveCustomPresets, savePresetEdits,
     } from '../js/metronome/preset-storage.js';
     import { METERS } from '../js/metronome/meters.js';
     import { PRESETS } from '../js/metronome/presets.js';
@@ -186,7 +186,8 @@
     report('Вбудовані пресети: унікальні id', new Set(PRESETS.map(({ id }) => id)).size === PRESETS.length, '');
     const savedEdits = localStorage.getItem(PRESET_EDITS_KEY);
     const savedPresets = localStorage.getItem(CUSTOM_PRESETS_KEY);
-    const savedFavorites = localStorage.getItem(FAVORITE_PRESETS_KEY);
+    const savedFavorites = localStorage.getItem(OLD_FAVORITES_KEY);
+    const savedOrder = localStorage.getItem(PRESET_ORDER_KEY);
     try {
       const mine = { id: 'mine', title: 'Моя <b>пісня</b>', bpm: 90, meterId: '3/4' };
       for (const [name, value, expected] of [
@@ -213,19 +214,31 @@
       report('Власні пресети: id не змінюється',
         String(again) === String([first.id, second.id, third.id]), `${again.length}`);
 
-      for (const [name, value, expected] of [
-        ['немає даних', 'null', []],
-        ['пошкоджені', '{oops', []],
-        ['не список', '{"a":1}', []],
-        ['хибні записи пропущено', '[null,5,"mine"]', ['mine']],
+      const ids = (presets) => String(presets.map(({ id }) => id));
+      const songs = ['a', 'b', 'c', 'd'].map((id) => ({ id }));
+      for (const [name, order, expected] of [
+        ['збережений', ['d', 'b', 'a', 'c'], 'd,b,a,c'],
+        ['нові пісні — в кінець', ['c', 'a'], 'c,a,b,d'],
+        ['видалені й повтори пропущено', ['c', 'x', 'c', 'a', 'b', 'd'], 'c,a,b,d'],
+        ['порожній', [], 'a,b,c,d'],
+      ]) report(`Порядок пісень: ${name}`, ids(orderPresets(order, songs)) === expected, ids(orderPresets(order, songs)));
+
+      // Колишні улюблені — на початок, у тому порядку, який був на екрані.
+      for (const [name, favorites, expected] of [
+        ['без зірочок', null, 'a,b,c,d'],
+        ['зірочки', '["d","b","x"]', 'b,d,a,c'],
+        ['пошкоджені зірочки', '{oops', 'a,b,c,d'],
       ]) {
-        localStorage.setItem(FAVORITE_PRESETS_KEY, value);
-        const loaded = loadFavoritePresets();
-        report(`Улюблені пісні: ${name}`, JSON.stringify(loaded) === JSON.stringify(expected), `${loaded.length}`);
+        localStorage.removeItem(PRESET_ORDER_KEY);
+        if (favorites === null) localStorage.removeItem(OLD_FAVORITES_KEY);
+        else localStorage.setItem(OLD_FAVORITES_KEY, favorites);
+        const order = String(loadPresetOrder(songs));
+        report(`Порядок пісень, перехід зі старої версії: ${name}`,
+          order === expected && localStorage.getItem(OLD_FAVORITES_KEY) === null
+            && String(loadPresetOrder([])) === expected, order);
       }
-      saveFavoritePresets(['karma-police', 'mine']);
-      report('Улюблені пісні: збереження',
-        String(loadFavoritePresets()) === 'karma-police,mine', String(loadFavoritePresets()));
+      localStorage.setItem(PRESET_ORDER_KEY, '["b",5,null,"a"]');
+      report('Порядок пісень: хибні записи пропущено', String(loadPresetOrder(songs)) === 'b,a', String(loadPresetOrder(songs)));
 
       const edit = { title: 'Karma Police', artist: 'Radiohead', bpm: 150, meterId: '4/4' };
       savePresetEdits({ 'karma-police': edit, unknown: edit, 'beta-karotyn': { ...edit, bpm: 999 } });
@@ -236,8 +249,10 @@
       else localStorage.setItem(CUSTOM_PRESETS_KEY, savedPresets);
       if (savedEdits === null) localStorage.removeItem(PRESET_EDITS_KEY);
       else localStorage.setItem(PRESET_EDITS_KEY, savedEdits);
-      if (savedFavorites === null) localStorage.removeItem(FAVORITE_PRESETS_KEY);
-      else localStorage.setItem(FAVORITE_PRESETS_KEY, savedFavorites);
+      if (savedFavorites === null) localStorage.removeItem(OLD_FAVORITES_KEY);
+      else localStorage.setItem(OLD_FAVORITES_KEY, savedFavorites);
+      if (savedOrder === null) localStorage.removeItem(PRESET_ORDER_KEY);
+      else localStorage.setItem(PRESET_ORDER_KEY, savedOrder);
     }
 
     // Справжній звук: рендеримо й шукаємо початки ударів. clickLength — час, за який удар стихає, с.

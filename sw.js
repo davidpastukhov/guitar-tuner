@@ -3,7 +3,7 @@
 // запуску, тому файли різних версій не змішуються.
 
 // Хеш умісту файлів. Після будь-яких змін онови: правильне значення показує tests/pwa.html.
-const VERSION = 'ac50994edd2a';
+const VERSION = 'e5231967f938';
 
 const FILES = [
   './index.html',
@@ -70,6 +70,7 @@ const FILES = [
   './js/tuner/visualizations/minimal.js',
   './js/tuner/visualizations/needle.js',
   './js/tuner/visualizations/wave.js',
+  './js/ui/drag-sort.js',
   './js/ui/fretboard.js',
   './js/ui/svg.js',
   './js/update.js',

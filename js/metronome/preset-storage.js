@@ -1,4 +1,4 @@
-// Пісні користувача в localStorage: власні пресети, правки вбудованих та улюблені.
+// Пісні користувача в localStorage: власні пресети, правки вбудованих і порядок у списку.
 
 import { METRONOME } from '../config.js';
 import { METERS } from './meters.js';
@@ -6,7 +6,8 @@ import { PRESETS } from './presets.js';
 
 export const CUSTOM_PRESETS_KEY = 'guitar-tuner-presets';
 export const PRESET_EDITS_KEY = 'guitar-tuner-preset-edits';
-export const FAVORITE_PRESETS_KEY = 'guitar-tuner-preset-favorites';
+export const PRESET_ORDER_KEY = 'guitar-tuner-preset-order';
+export const OLD_FAVORITES_KEY = 'guitar-tuner-preset-favorites'; // зірочки до версії з перетягуванням
 
 function isValid(preset) {
   const { min, max } = METRONOME.bpm;
@@ -74,13 +75,30 @@ export function savePresetEdits(edits) {
   return save(PRESET_EDITS_KEY, edits);
 }
 
-/** Масив id улюблених пісень, вбудованих і власних. */
-export function loadFavoritePresets() {
-  const saved = load(FAVORITE_PRESETS_KEY);
-  return Array.isArray(saved) ? saved.filter((id) => typeof id === 'string') : [];
+const onlyIds = (value) => (Array.isArray(value) ? value.filter((id) => typeof id === 'string') : []);
+
+/** Пресети в порядку ids: зайві id пропускає, пісні без місця в порядку ставить у кінець. */
+export function orderPresets(ids, presets) {
+  const known = new Map(presets.map((preset) => [preset.id, preset]));
+  const placed = [...new Set(ids)].filter((id) => known.has(id));
+  return [...placed, ...[...known.keys()].filter((id) => !placed.includes(id))].map((id) => known.get(id));
+}
+
+/**
+ * Збережений порядок — масив id. Якщо його ще немає, бере порядок presets, а пісні, що мали
+ * зірочку, ставить на початок.
+ */
+export function loadPresetOrder(presets) {
+  const saved = load(PRESET_ORDER_KEY);
+  if (Array.isArray(saved)) return onlyIds(saved);
+  const favorites = onlyIds(load(OLD_FAVORITES_KEY));
+  const ids = presets.map(({ id }) => id);
+  const order = [...ids.filter((id) => favorites.includes(id)), ...ids.filter((id) => !favorites.includes(id))];
+  if (savePresetOrder(order)) localStorage.removeItem(OLD_FAVORITES_KEY);
+  return order;
 }
 
 /** Повертає false, якщо зберегти не вдалося. */
-export function saveFavoritePresets(ids) {
-  return save(FAVORITE_PRESETS_KEY, ids);
+export function savePresetOrder(ids) {
+  return save(PRESET_ORDER_KEY, ids);
 }

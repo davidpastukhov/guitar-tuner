@@ -1174,15 +1174,31 @@ h2.presets-title {
   list-style: none;
 }
 
-/* Відступ уже дає заголовок групи. */
-.presets-title:not([hidden]) + .presets {
-  margin-top: 0;
-}
-
 .presets li {
   margin-bottom: 8px;
   display: flex;
   align-items: center;
+}
+
+/* Перетягування: js/ui/drag-sort.js. Сусіди розсуваються плавно, піднятий рядок — одразу за пальцем. */
+.is-sorting li {
+  transition: transform 180ms ease;
+}
+
+.is-sorting .is-dragging {
+  position: relative;
+  z-index: 2;
+  transition: none;
+}
+
+.is-dragging .preset {
+  box-shadow: 0 8px 24px var(--shadow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-sorting li {
+    transition: none;
+  }
 }
 
 .preset {

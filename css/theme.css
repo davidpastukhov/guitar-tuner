@@ -40,6 +40,8 @@
   --string: #efe6d6;
   --finger: #4ade80;
   --finger-text: #14181c;
+
+  --shadow: rgba(0, 0, 0, 0.6); /* під піднятим рядком списку */
 }
 
 :root[data-theme="light"] {
@@ -78,6 +80,8 @@
   --string: #fff8ea;
   --finger: #5ee68f;
   --finger-text: #14181c;
+
+  --shadow: rgba(26, 32, 37, 0.35);
 }
 
 /* Тло за вікнами, однакове в обох темах. Старі браузери не передають сюди змінних із :root. */

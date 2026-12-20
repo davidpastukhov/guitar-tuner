@@ -102,6 +102,11 @@ export function setUpSwipe({ area, getScreen, canSwipe, onSwipe }) {
     if (event.pointerId === gesture?.id) finish(0);
   });
 
+  // Палець підняв рядок списку (js/ui/drag-sort.js): далі рух належить йому.
+  area.addEventListener('dragtake', () => {
+    if (gesture) finish(0);
+  });
+
   area.addEventListener('click', (event) => {
     if (!ignoreClick || event.detail === 0) return; // detail 0 — клавіатура
     ignoreClick = false;

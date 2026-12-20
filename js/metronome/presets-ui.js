@@ -1,18 +1,16 @@
-// Список пісень: спершу улюблені, далі решта. Будь-яку можна позначити зірочкою
-// і змінити, власну — видалити, вбудованій — повернути початкові значення.
+// Список пісень. Порядок задає користувач: довге натискання — і рядок можна перетягнути.
+// Будь-яку пісню можна змінити, власну — видалити, вбудованій — повернути початкові значення.
 
+import { setUpDragSort } from '../ui/drag-sort.js';
 import { createPresetEditor } from './preset-editor.js';
 import {
-  createPresetId, loadCustomPresets, loadFavoritePresets, loadPresetEdits,
-  saveCustomPresets, saveFavoritePresets, savePresetEdits,
+  createPresetId, loadCustomPresets, loadPresetEdits, loadPresetOrder, orderPresets,
+  saveCustomPresets, savePresetEdits, savePresetOrder,
 } from './preset-storage.js';
 import { PRESETS } from './presets.js';
 
 /** getTempo() — поточні { bpm, meterId }; onSelect(preset) — вибрано пісню. */
 export function createPresetsUi({ getTempo, onSelect, onError }) {
-  const favoriteGroup = document.getElementById('preset-favorites');
-  const favoriteList = document.getElementById('preset-favorite-list');
-  const othersTitle = document.getElementById('preset-others-title');
   const list = document.getElementById('preset-list');
   const form = document.getElementById('preset-form');
   const title = document.getElementById('preset-title');
@@ -21,7 +19,7 @@ export function createPresetsUi({ getTempo, onSelect, onError }) {
 
   let custom = loadCustomPresets();
   let edits = loadPresetEdits();
-  let favorites = loadFavoritePresets(); // масив id
+  let order = loadPresetOrder([...custom, ...PRESETS]); // масив id
   let selected = null; // id вибраної пісні
 
   function checkSaved(isSaved) {
@@ -41,18 +39,10 @@ export function createPresetsUi({ getTempo, onSelect, onError }) {
     return true;
   }
 
-  function setFavorites(ids) {
-    if (!checkSaved(saveFavoritePresets(ids))) return false;
-    favorites = ids;
+  function setOrder(ids) {
+    if (!checkSaved(savePresetOrder(ids))) return false;
+    order = ids;
     return true;
-  }
-
-  function toggleFavorite(id) {
-    const ids = favorites.includes(id) ? favorites.filter((other) => other !== id) : [...favorites, id];
-    if (!setFavorites(ids)) return;
-    render();
-    // Пісня перейшла в іншу групу: фокус іде за нею, а екран не гортається.
-    document.getElementById(`star-${id}`).focus({ preventScroll: true });
   }
 
   // Змінили вибрану пісню: нові темп і розмір діють відразу.
@@ -65,7 +55,7 @@ export function createPresetsUi({ getTempo, onSelect, onError }) {
   function deleteCustom({ id, title: name }) {
     if (!confirm(`Видалити «${name}»?`)) return false;
     if (!setCustom(custom.filter((other) => other.id !== id))) return false;
-    if (favorites.includes(id)) setFavorites(favorites.filter((other) => other !== id));
+    setOrder(order.filter((other) => other !== id));
     render();
     return true;
   }
@@ -129,44 +119,50 @@ export function createPresetsUi({ getTempo, onSelect, onError }) {
       render();
     });
 
-    const star = createIconButton('star', 24, `Улюблена: «${preset.title}»`, () => toggleFavorite(id));
-    star.id = `star-${id}`;
-    star.classList.add('star');
-    star.setAttribute('aria-pressed', String(favorites.includes(id)));
-
     const item = document.createElement('li');
-    item.append(button, star, createIconButton('pencil', 22, `Змінити «${preset.title}»`, onEdit));
+    item.append(button, createIconButton('pencil', 22, `Змінити «${preset.title}»`, onEdit));
     return item;
   }
 
+  // Усі пісні в порядку користувача, вбудовані — з його правками.
+  const getPresets = () => orderPresets(order, [
+    ...custom, ...PRESETS.map((original) => ({ ...original, ...edits[original.id] })),
+  ]);
+
   function render() {
-    const favoriteItems = [];
-    const otherItems = [];
-    function add(preset, onEdit) {
-      const items = favorites.includes(preset.id) ? favoriteItems : otherItems;
-      items.push(createItem(preset, onEdit));
-    }
-    for (const preset of custom) add(preset, () => editCustom(preset));
-    for (const original of PRESETS) {
-      add({ ...original, ...edits[original.id] }, () => editBuiltIn(original));
-    }
-    favoriteList.replaceChildren(...favoriteItems);
-    list.replaceChildren(...otherItems);
-    favoriteGroup.hidden = favoriteItems.length === 0;
-    othersTitle.hidden = favoriteItems.length === 0 || otherItems.length === 0;
+    list.replaceChildren(...getPresets().map((preset) => {
+      const original = PRESETS.find(({ id }) => id === preset.id);
+      return createItem(preset, () => (original ? editBuiltIn(original) : editCustom(preset)));
+    }));
   }
+
+  setUpDragSort({
+    list,
+    scroller: document.querySelector('main'),
+    handle: '.preset',
+    onMove(from, to) {
+      const ids = getPresets().map(({ id }) => id);
+      ids.splice(to, 0, ...ids.splice(from, 1));
+      setOrder(ids);
+      render();
+    },
+  });
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const name = title.value.trim();
     if (!name) return;
     const preset = { id: createPresetId(), title: name, artist: artist.value.trim(), ...getTempo() };
-    if (!setCustom([preset, ...custom])) return;
+    // Спершу порядок: він має містити всі пісні, зокрема ті, що стояли в кінці без місця.
+    const ids = [...getPresets().map(({ id }) => id), preset.id];
+    if (!setCustom([...custom, preset])) return;
+    setOrder(ids);
     onSelect(preset);
     selected = preset.id;
     title.value = artist.value = '';
     document.activeElement?.blur(); // ховає клавіатуру
     render();
+    list.lastElementChild.scrollIntoView({ block: 'center' }); // нова пісня — у кінці
   });
 
   render();
