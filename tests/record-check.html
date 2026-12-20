@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Перевірка записувача</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./tests.css">
+  <style>iframe { width: 420px; height: 700px; border: 1px solid #2c343a; }</style>
+</head>
+<body>
+  <h1>Перевірка записувача</h1>
+  <p>Справжній tests/record.html у рамці: заповнює поля, записує 1-й і 3-й записи й перевіряє збережені WAV.
+    Потрібен мікрофон; tools/run-tests.ps1 відкриває сторінку з підставним мікрофоном браузера (періодичні біпи). Триває ~45 с.</p>
+  <p id="summary">Виконуються…</p>
+  <table>
+    <thead><tr><th>Тест</th><th>Результат</th><th></th></tr></thead>
+    <tbody id="results"></tbody>
+  </table>
+  <iframe id="frame" src="./record.html" allow="microphone; screen-wake-lock"></iframe>
+
+  <script type="module">
+    import { findOnsets } from './replay/analysis.js';
+    import { TAKES } from './replay/recording.js';
+    import { decodeWav } from './replay/wav.js';
+    import { report, showSummary } from './report.js';
+
+    const frame = document.getElementById('frame');
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    await new Promise((resolve) => (frame.contentDocument?.readyState === 'complete' ? resolve() : frame.addEventListener('load', resolve)));
+    await sleep(300);
+    const win = frame.contentWindow;
+    const doc = frame.contentDocument;
+
+    // Завантаження файлу перехоплюємо: замість «Завантажень» — сюди.
+    const saved = [];
+    win.HTMLAnchorElement.prototype.click = function click() {
+      if (this.download) saved.push({ name: this.download, url: this.href });
+    };
+
+    const set = (id, value) => {
+      const field = doc.getElementById(id);
+      field.value = value;
+      field.dispatchEvent(new win.Event(field.tagName === 'SELECT' ? 'change' : 'input'));
+    };
+    set('instrument', 'check');
+    set('kind', 'guitar');
+    set('phone', 'headless');
+
+    async function recordTake(index, stopAfterMs) {
+      const before = saved.length;
+      doc.querySelectorAll('#takes button')[index].click();
+      if (stopAfterMs) {
+        await sleep(stopAfterMs);
+        doc.getElementById('stop').click();
+      }
+      for (let waited = 0; saved.length === before && waited < 60000; waited += 200) await sleep(200);
+      const file = saved[before];
+      if (!file) return null;
+      return { name: file.name, ...decodeWav(await (await fetch(file.url)).arrayBuffer()) };
+    }
+
+    try {
+      const strings = await recordTake(0, 4000);
+      report('Запис 1: файл збережено', strings !== null, strings?.name ?? 'немає');
+      if (strings) {
+        const { name, samples, sampleRate, meta, bits } = strings;
+        const seconds = samples.length / sampleRate;
+        report('Назва файлу', /^check_1-strings_\d{8}-\d{4}\.wav$/.test(name), name);
+        report('WAV: моно, 16 біт', bits === 16, `${bits} біт, ${sampleRate} Гц`);
+        report('Тривалість ≈ 4 с', seconds > 3.3 && seconds < 4.6, `${seconds.toFixed(2)} с`);
+        report('Метадані', meta?.instrument === 'check' && meta.kind === 'guitar' && meta.take === '1-strings'
+          && meta.phone === 'headless' && meta.notes?.length === 6 && meta.sampleRate === sampleRate,
+        JSON.stringify({ instrument: meta?.instrument, kind: meta?.kind, take: meta?.take, notes: meta?.notes }));
+        report('Частота кадрів телефона', meta?.frameHz >= 20 && meta.frameHz <= 250, `${meta?.frameHz} кадрів/с`);
+        report('Мікрофон без обробки голосу', meta?.microphone?.echoCancellation === false
+          && meta.microphone.noiseSuppression === false && meta.microphone.autoGainControl === false, JSON.stringify(meta?.microphone));
+        let peak = 0;
+        for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
+        const { onsets } = findOnsets(samples, sampleRate);
+        report('Звук мікрофона записано (біпи знайдено як удари)', peak > 0.01 && onsets.length >= 2,
+          `пік ${peak.toFixed(3)}, ударів ${onsets.length}`);
+      }
+
+      const take3 = TAKES.find(({ id }) => id === '3-noise');
+      const total = take3.steps.reduce((sum, { seconds }) => sum + seconds, 0);
+      const noise = await recordTake(2, 0);
+      report('Запис 3: зупиняється сам', noise !== null, noise?.name ?? 'немає');
+      if (noise) {
+        const seconds = noise.samples.length / noise.sampleRate;
+        report('Запис 3: тривалість за кроками', Math.abs(seconds - total) < 0.6, `${seconds.toFixed(2)} с з ${total} с`);
+        const steps = noise.meta?.steps ?? [];
+        report('Запис 3: мітки кроків', steps.length === take3.steps.length && steps[0].at === 0
+          && steps.every((step, i) => step.id === take3.steps[i].id && (i === 0 || step.at === steps[i - 1].at + steps[i - 1].seconds)),
+        steps.map(({ id, at }) => `${id} ${at}`).join(', '));
+      }
+    } catch (error) {
+      report('Виконання', false, String(error?.stack ?? error));
+    }
+    showSummary();
+  </script>
+</body>
+</html>

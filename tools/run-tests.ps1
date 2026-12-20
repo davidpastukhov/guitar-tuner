@@ -61,6 +61,16 @@ function Invoke-Request($context) {
             $received = $reader.ReadToEnd()
             $reader.Close()
             $bytes = [byte[]]@()
+        } elseif ($request.HttpMethod -eq 'POST' -and $relative -eq '__save') {
+            # A file from the page (tests/replay-check.html?save): tests/out/files/<name>
+            $name = [IO.Path]::GetFileName($request.QueryString['name'])
+            if (-not $name) { throw 'no name' }
+            $folder = Join-Path $outDir 'files'
+            New-Item -ItemType Directory -Force $folder | Out-Null
+            $file = [IO.File]::Create((Join-Path $folder $name))
+            $request.InputStream.CopyTo($file)
+            $file.Close()
+            $bytes = [byte[]]@()
         } elseif ($request.HttpMethod -eq 'GET' -and $relative -eq '__recordings') {
             # List of recordings for tests/replay.html: tests/recordings/<instrument>/<file>.wav
             $folder = Join-Path $root 'tests\recordings'
@@ -105,6 +115,8 @@ function Invoke-Page($name, $browserPath, $listener) {
         '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
         '--disable-extensions', '--mute-audio', '--autoplay-policy=no-user-gesture-required',
         '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
+        # Fake microphone (periodic beeps) without a permission prompt: for tests/record-check.html.
+        '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream',
         "--user-data-dir=$profileDir", $url
     )
     $process = Start-Process -FilePath $browserPath -ArgumentList $arguments -PassThru

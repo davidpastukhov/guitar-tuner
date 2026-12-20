@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Записи для тюнера</title>
+  <link rel="icon" href="data:,">
+  <meta name="theme-color" content="#14181c">
+  <link rel="stylesheet" href="./tests.css">
+  <style>
+    body { padding: 16px; font-size: 17px; line-height: 1.45; }
+    h1 { font-size: 24px; margin: 8px 0 12px; }
+    h2 { font-size: 19px; margin: 0 0 6px; }
+    .dim { color: #9aa4ab; }
+    label { display: block; margin: 0 0 12px; }
+    input, select { display: block; box-sizing: border-box; width: 100%; min-height: 44px; margin-top: 4px; padding: 0 12px;
+      border: 1px solid #3a444b; border-radius: 10px; background: #232a30; color: inherit; font: inherit; }
+    .card { margin: 0 0 14px; padding: 14px; border-radius: 14px; background: #232a30; }
+    .card p { margin: 0 0 12px; }
+    button { border: 0; border-radius: 22px; background: #4ade80; color: #14181c; font-weight: 600; }
+    button.secondary { background: #3a444b; color: #f2f4f5; }
+    button:disabled { opacity: 0.4; }
+    #session { position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 18px;
+      padding: 24px; background: #14181c; text-align: center; }
+    #session[hidden], [hidden] { display: none; }
+    #step { font-size: 30px; font-weight: 600; line-height: 1.25; }
+    #countdown { font-size: 22px; color: #facc15; min-height: 1.2em; }
+    #clock { font-size: 56px; font-variant-numeric: tabular-nums; }
+    .meter { height: 14px; border-radius: 7px; background: #2c343a; overflow: hidden; }
+    #level { height: 100%; width: 0; background: #4ade80; transition: width 80ms linear; }
+    #warning { color: #ff5c5c; min-height: 1.4em; }
+    #stop { align-self: center; min-width: 200px; min-height: 56px; font-size: 20px; }
+    #saved { padding: 14px; border-radius: 14px; background: #223e2e; }
+    #saved p { margin: 0 0 10px; }
+  </style>
+</head>
+<body>
+  <h1>Записи для тюнера</h1>
+  <p class="dim">Перед записом налаштуй інструмент у GuitarTuna. Тиша в кімнаті, на телефоні «Не турбувати».
+    Тримай телефон, як зазвичай під час налаштування. Відкривай цю сторінку в Chrome (Android) або Safari (iPhone).</p>
+
+  <label>Інструмент (латиницею: dad, sister, david, uke…)
+    <input id="instrument" list="instrument-names" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <datalist id="instrument-names">
+      <option value="dad"><option value="sister"><option value="david"><option value="uke">
+    </datalist>
+  </label>
+  <label>Вид <select id="kind"></select></label>
+  <label>Модель телефона <input id="phone" placeholder="наприклад, Pixel 10 Pro" autocomplete="off"></label>
+
+  <div id="saved" hidden>
+    <p id="saved-text"></p>
+    <button id="share" class="secondary" hidden>Надіслати файл</button>
+  </div>
+  <div id="takes"></div>
+  <p class="dim">Файли зберігаються в «Завантаження». Надсилаючи в Telegram, вибирай «Файл», а не фото/медіа:
+    месенджери стискають аудіо.</p>
+
+  <section id="session" hidden>
+    <div id="step"></div>
+    <div id="countdown"></div>
+    <div id="clock">0:00</div>
+    <div class="meter"><div id="level"></div></div>
+    <div id="warning"></div>
+    <button id="stop">Стоп</button>
+  </section>
+
+  <script type="module">
+    import { MICROPHONE } from '../js/tuner/audio-input.js';
+    import { INSTRUMENTS } from '../js/tuner/tunings.js';
+    import { createRecording, fileName, TAKES } from './replay/recording.js';
+
+    const STORAGE = 'tuner-recorder';
+    const $ = (id) => document.getElementById(id);
+    const saved = JSON.parse(localStorage.getItem(STORAGE) ?? '{}');
+    const fields = { instrument: $('instrument'), kind: $('kind'), phone: $('phone') };
+
+    for (const { id, name } of INSTRUMENTS) fields.kind.add(new Option(name, id));
+    fields.instrument.value = saved.instrument ?? '';
+    fields.kind.value = saved.kind ?? 'guitar';
+    fields.phone.value = saved.phone ?? '';
+    const remember = () => localStorage.setItem(STORAGE, JSON.stringify(
+      Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.value.trim()]))));
+    fields.instrument.addEventListener('input', () => {
+      if (/^uke|укул/i.test(fields.instrument.value)) fields.kind.value = 'ukulele';
+      remember();
+      renderTakes();
+    });
+    fields.kind.addEventListener('change', () => { remember(); renderTakes(); });
+    fields.phone.addEventListener('input', remember);
+
+    const kind = () => INSTRUMENTS.find(({ id }) => id === fields.kind.value) ?? INSTRUMENTS[0];
+
+    function renderTakes() {
+      const box = $('takes');
+      box.replaceChildren();
+      TAKES.forEach((take, i) => {
+        const card = document.createElement('div');
+        card.className = 'card';
+        const title = document.createElement('h2');
+        title.textContent = `${i + 1}. ${take.title} · ${take.minutes}`;
+        const text = document.createElement('p');
+        text.textContent = take.text(kind().strings);
+        const button = document.createElement('button');
+        button.textContent = 'Записати';
+        button.addEventListener('click', () => record(take));
+        card.append(title, text, button);
+        box.append(card);
+      });
+    }
+    renderTakes();
+
+    let session = null;
+
+    async function record(take) {
+      if (!fields.instrument.value.trim()) {
+        fields.instrument.focus();
+        alert('Спершу впиши назву інструмента латиницею, наприклад dad.');
+        return;
+      }
+      $('saved').hidden = true;
+      let stream;
+      let context;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: MICROPHONE });
+        // Як у тюнері (audio-input.js): частота — така, як у телефона.
+        context = new AudioContext({ latencyHint: 'interactive' });
+        await context.audioWorklet.addModule('./replay/record-worklet.js');
+      } catch (error) {
+        stream?.getTracks().forEach((track) => track.stop());
+        context?.close();
+        alert(`Немає доступу до мікрофона: ${error.message}`);
+        return;
+      }
+      const recording = createRecording(context.sampleRate);
+      const node = new AudioWorkletNode(context, 'record-processor', { numberOfInputs: 1, numberOfOutputs: 1 });
+      node.port.onmessage = ({ data }) => recording.push(data);
+      context.createMediaStreamSource(stream).connect(node);
+      node.connect(context.destination); // вихід мовчить; без цього браузер може не обробляти вузол
+      await context.resume();
+      const wakeLock = await navigator.wakeLock?.request('screen').catch(() => null);
+      session = { take, stream, context, recording, wakeLock, startedAt: new Date(), frames: [], frameId: 0 };
+      $('stop').textContent = take.steps ? 'Скасувати' : 'Стоп';
+      $('warning').textContent = '';
+      $('session').hidden = false;
+      session.frameId = requestAnimationFrame(tick);
+    }
+
+    const total = (steps) => steps.reduce((sum, { seconds }) => sum + seconds, 0);
+
+    // Щокадру, як тюнер: так видно, з якою частотою кадрів він аналізує звук на цьому телефоні.
+    function tick(time) {
+      if (!session) return;
+      session.frameId = requestAnimationFrame(tick);
+      session.frames.push(time);
+      const { take, recording } = session;
+      const seconds = recording.seconds;
+      $('clock').textContent = `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+      const peak = recording.takeRecentPeak();
+      if (peak) $('level').style.width = `${Math.min(100, 100 * Math.sqrt(peak))}%`;
+      if (recording.clipped) $('warning').textContent = 'Мікрофон перевантажено — це нормально для сильного удару.';
+      if (take.steps) {
+        let start = 0;
+        const step = take.steps.find((item) => (start += item.seconds) > seconds);
+        if (!step) {
+          finish(true);
+          return;
+        }
+        $('step').textContent = step.text;
+        $('countdown').textContent = `ще ${Math.ceil(start - seconds)} с`;
+      } else {
+        $('step').textContent = take.title;
+        $('countdown').textContent = take.id === '1-strings' ? 'тихо → нормально → дуже сильно' : '';
+      }
+    }
+
+    function frameHz(frames) {
+      const gaps = frames.slice(1).map((time, i) => time - frames[i]).sort((a, b) => a - b);
+      return gaps.length ? Math.round(1000 / gaps[gaps.length >> 1]) : 60;
+    }
+
+    async function finish(keep) {
+      const current = session;
+      session = null;
+      cancelAnimationFrame(current.frameId);
+      current.wakeLock?.release().catch(() => {});
+      const settings = current.stream.getAudioTracks()[0]?.getSettings() ?? {};
+      current.stream.getTracks().forEach((track) => track.stop());
+      await current.context.close();
+      $('session').hidden = true;
+      if (!keep) return;
+
+      const { take, recording, startedAt } = current;
+      const instrument = kind();
+      const tuning = instrument.tunings[0];
+      let at = 0;
+      const meta = {
+        instrument: fields.instrument.value.trim(), kind: instrument.id, tuning: tuning.id, notes: tuning.notes, a4: 440,
+        take: take.id, phone: fields.phone.value.trim(), userAgent: navigator.userAgent,
+        frameHz: frameHz(current.frames), startedAt: startedAt.toISOString(),
+        microphone: Object.fromEntries(['sampleRate', 'channelCount', 'echoCancellation', 'noiseSuppression', 'autoGainControl']
+          .filter((key) => key in settings).map((key) => [key, settings[key]])),
+        steps: take.steps?.map(({ id, seconds, count }) => ({ id, at: (at += seconds) - seconds, seconds, count })),
+      };
+      const name = fileName(meta.instrument, take.id, startedAt);
+      const file = new File([recording.toWav(meta)], name, { type: 'audio/wav' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(file);
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+
+      const minutes = `${Math.floor(recording.seconds / 60)}:${String(Math.round(recording.seconds % 60)).padStart(2, '0')}`;
+      $('saved-text').textContent = `Збережено: ${name} (${minutes}).`;
+      const share = $('share');
+      share.hidden = !navigator.canShare?.({ files: [file] });
+      share.onclick = () => navigator.share({ files: [file] }).catch(() => {});
+      $('saved').hidden = false;
+      $('saved').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    $('stop').addEventListener('click', () => session && finish(!session.take.steps));
+  </script>
+</body>
+</html>
