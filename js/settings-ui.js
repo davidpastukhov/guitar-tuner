@@ -1,6 +1,6 @@
 // Екран налаштувань. Завантажується при першому натисканні шестерні.
 
-import { A4, METRONOME } from './config.js';
+import { A4, METRONOME, REFERENCE_TONE } from './config.js';
 import { VISUALIZATIONS } from './tuner/visualizations/index.js';
 
 const dialog = document.getElementById('settings');
@@ -8,6 +8,8 @@ const visualizationList = document.getElementById('visualization-list');
 const a4Value = document.getElementById('a4-value');
 const a4Down = document.getElementById('a4-down');
 const a4Up = document.getElementById('a4-up');
+const referenceTone = document.getElementById('reference-tone');
+const referenceVolume = document.getElementById('reference-volume');
 const vibration = document.getElementById('vibration');
 const soundList = document.getElementById('sound-list');
 const volume = document.getElementById('volume');
@@ -93,6 +95,15 @@ function showA4(initial, onChange) {
   render();
 }
 
+/** Повзунок гучності: onChange — під час руху, onCommit — коли його відпустили. */
+function showVolume(slider, { min, max }, value, onChange, onCommit) {
+  slider.min = min;
+  slider.max = max;
+  slider.value = value;
+  slider.oninput = () => onChange(Number(slider.value));
+  slider.onchange = onCommit;
+}
+
 // Екран спільний, але показує лише розділи поточної вкладки.
 function show(section) {
   for (const element of sections) element.hidden = element.dataset.section !== section;
@@ -101,11 +112,20 @@ function show(section) {
 
 /** settings — поточні значення; on…Change викликаються одразу після кожної зміни. */
 export function openTunerSettings({
-  settings, onVisualizationChange, onFavoriteChange, onA4Change, onVibrationChange,
+  settings, onVisualizationChange, onFavoriteChange, onA4Change,
+  onReferenceToneChange, onReferenceVolumeChange, onReferenceVolumeCommit, onVibrationChange,
 }) {
   showChoices(visualizationList, 'visualization', VISUALIZATIONS, settings.visualizationId, onVisualizationChange,
     { id: settings.favoriteVisualizationId, onChange: onFavoriteChange });
   showA4(settings.a4, onA4Change);
+  referenceTone.checked = settings.referenceTone;
+  referenceVolume.disabled = !settings.referenceTone;
+  referenceTone.onchange = () => {
+    referenceVolume.disabled = !referenceTone.checked;
+    onReferenceToneChange(referenceTone.checked);
+  };
+  showVolume(referenceVolume, REFERENCE_TONE.volume, settings.referenceVolume,
+    onReferenceVolumeChange, onReferenceVolumeCommit);
   vibration.checked = settings.vibration;
   vibration.onchange = () => onVibrationChange(vibration.checked);
   show('tuner');
@@ -118,10 +138,6 @@ export function openMetronomeSettings({
   settings, sounds, onSoundChange, onVolumeChange, onVolumeCommit,
 }) {
   showChoices(soundList, 'sound', sounds, settings.soundId, onSoundChange);
-  volume.min = METRONOME.volume.min;
-  volume.max = METRONOME.volume.max;
-  volume.value = settings.volume;
-  volume.oninput = () => onVolumeChange(Number(volume.value));
-  volume.onchange = onVolumeCommit;
+  showVolume(volume, METRONOME.volume, settings.volume, onVolumeChange, onVolumeCommit);
   show('metronome');
 }

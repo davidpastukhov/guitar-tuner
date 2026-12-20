@@ -1,6 +1,6 @@
 // Збереження налаштувань у localStorage.
 
-import { A4, METRONOME } from './config.js';
+import { A4, METRONOME, REFERENCE_TONE } from './config.js';
 import { restoreChoice } from './tuner/tuning-choice.js';
 import { VISUALIZATIONS } from './tuner/visualizations/index.js';
 
@@ -12,6 +12,8 @@ const DEFAULTS = {
   visualizationId: 'wave',
   favoriteVisualizationId: 'wave', // null — улюбленої немає
   a4: A4.default,
+  referenceTone: true,
+  referenceVolume: REFERENCE_TONE.volume.default,
   vibration: true,
   bpm: METRONOME.bpm.default,
   meterId: '4/4',
@@ -49,7 +51,12 @@ export function loadSettings() {
   if (!isIntegerBetween(settings.a4, A4)) settings.a4 = DEFAULTS.a4;
   if (!isIntegerBetween(settings.bpm, METRONOME.bpm)) settings.bpm = DEFAULTS.bpm;
   if (!isIntegerBetween(settings.volume, METRONOME.volume)) settings.volume = DEFAULTS.volume;
-  if (typeof settings.vibration !== 'boolean') settings.vibration = DEFAULTS.vibration;
+  if (!isIntegerBetween(settings.referenceVolume, REFERENCE_TONE.volume)) {
+    settings.referenceVolume = DEFAULTS.referenceVolume;
+  }
+  for (const name of ['referenceTone', 'vibration']) {
+    if (typeof settings[name] !== 'boolean') settings[name] = DEFAULTS[name];
+  }
   return settings;
 }
 

@@ -8,6 +8,7 @@ import { centsToColor } from './color.js';
 import { createHoldDetector, createReadySignal } from './hold.js';
 import { centsBetween, nearestIndex, noteFrequency } from './notes.js';
 import { createMedianFilter, detectPitch, rms } from './pitch.js';
+import { createReferenceTone } from './reference-tone.js';
 import { createCentsSmoother } from './smoothing.js';
 import { createTunerUi } from './tuner-ui.js';
 import { currentTuning } from './tuning-choice.js';
@@ -27,13 +28,18 @@ export function createTuner(settings, { onTuningOpen }) {
     holdMs: TUNING.readyHoldMs,
   });
   const readySignal = createReadySignal(TUNING);
+  const tone = createReferenceTone({ onEnd: () => ui.setReference(null) });
   const canvas = document.getElementById('visualization');
   const ui = createTunerUi({
     onMicRequest: startListening,
     onModeChange: changeMode,
     onStringSelect(index) {
-      stringIndex = index;
-      changeMode('manual');
+      // З тоном «Авто» лишається «Авто»: дотик потрібен, щоб послухати ноту.
+      if (settings.mode === 'manual' || !settings.referenceTone) {
+        stringIndex = index;
+        changeMode('manual');
+      }
+      if (settings.referenceTone) playReference(index);
     },
     onSettingsOpen: showSettings,
     onTuningOpen,
@@ -53,6 +59,7 @@ export function createTuner(settings, { onTuningOpen }) {
 
   // Також перераховує частоти після зміни A4.
   function applyTuning() {
+    tone.stop();
     const { instrument, tuning } = currentTuning(settings);
     notes = tuning.notes;
     targets = tuning.notes.map((note) => noteFrequency(note, settings.a4));
@@ -93,6 +100,13 @@ export function createTuner(settings, { onTuningOpen }) {
     forgetPitch();
   }
 
+  function playReference(index) {
+    forgetPitch();
+    const frequency = targets[index];
+    ui.setReference({ index, frequency });
+    tone.play({ frequency, volume: settings.referenceVolume });
+  }
+
   // Ціль змінилася: попередній результат її вже не стосується.
   function forgetPitch() {
     median.reset();
@@ -125,6 +139,19 @@ export function createTuner(settings, { onTuningOpen }) {
         settings.a4 = a4;
         applyTuning();
         saveSettings(settings);
+      },
+      onReferenceToneChange(enabled) {
+        settings.referenceTone = enabled;
+        if (!enabled) tone.stop();
+        saveSettings(settings);
+      },
+      onReferenceVolumeChange(percent) {
+        settings.referenceVolume = percent;
+      },
+      // Зразок, щоб почути нову гучність.
+      onReferenceVolumeCommit() {
+        saveSettings(settings);
+        playReference(stringIndex);
       },
       onVibrationChange(enabled) {
         settings.vibration = enabled;
@@ -160,6 +187,12 @@ export function createTuner(settings, { onTuningOpen }) {
 
   function update(now) {
     frameId = requestAnimationFrame(update);
+
+    // Звучить еталон: мікрофон почув би його, а не струну.
+    if (tone.isActive) {
+      visualization?.update(reading);
+      return;
+    }
 
     if (input.state !== 'running') {
       forgetPitch();
@@ -226,6 +259,7 @@ export function createTuner(settings, { onTuningOpen }) {
     /** Вимикає мікрофон: відкрито іншу вкладку. */
     stop() {
       isActive = false;
+      tone.stop();
       cancelAnimationFrame(frameId);
       input.stop();
       forgetPitch();

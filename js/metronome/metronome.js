@@ -2,6 +2,7 @@
 
 import { METRONOME } from '../config.js';
 import { saveSettings } from '../settings.js';
+import { toGain } from '../sound/volume.js';
 import { createBackgroundAudio } from './background-audio.js';
 import { METERS } from './meters.js';
 import { createMetronomeUi } from './metronome-ui.js';
@@ -183,10 +184,6 @@ export function createMetronome(settings) {
     ui.setMeter(meter);
   }
 
-  // Вухо сприймає гучність нелінійно, тому квадрат.
-  function toGain(percent) {
-    return (percent / 100) ** 2;
-  }
 
   // Акцент і звичайна доля, щоб почути вибір. Під час гри зразок не потрібен.
   async function playSample() {

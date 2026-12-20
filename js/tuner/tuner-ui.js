@@ -46,6 +46,7 @@ export function createTunerUi({
   let needsButton = false;
   let color = ''; // колір відхилення; порожній — звичайний колір тексту
 
+  let reference = null; // еталонний тон, що звучить: { index, frequency }
   let isIdle = true; // немає звуку: значень не показуємо
   let hasCents = true; // велике число центів; false, якщо центи показує візуалізація
 
@@ -80,21 +81,32 @@ export function createTunerUi({
     if (element.classList.contains(name) !== enabled) element.classList.toggle(name, enabled);
   }
 
-  function render(index, centsText, frequencyText) {
+  function setValues(index, centsText, frequencyText, statusText) {
     const note = notes[index];
     setText(noteName, note ? note.letter + note.accidental : '');
     setText(noteOctave, note ? String(note.octave) : '');
     setText(cents, centsText);
     setText(frequency, frequencyText);
-    setText(status, message);
-    setClass(reading, 'is-idle', isIdle);
+    setText(status, statusText);
+    stringButtons.forEach((button, i) => setPressed(button, i === index));
+  }
+
+  function render(index, centsText, frequencyText) {
+    // Еталон лише перекриває звичайний показ: стан мікрофона під ним зберігається.
+    if (reference) {
+      const { letter, accidental, octave } = notes[reference.index];
+      setValues(reference.index, '', formatter.format(reference.frequency),
+        `Еталон: ${letter}${accidental}${octave}`);
+    } else {
+      setValues(index, centsText, frequencyText, message);
+    }
+    setClass(reading, 'is-idle', isIdle && !reference);
     // Під кнопкою мікрофона опускати напис нікуди.
     setClass(reading, 'is-lowered', isIdle && hasCents && !needsButton);
     if (reading.style.getPropertyValue('--deviation') !== color) {
       reading.style.setProperty('--deviation', color);
     }
     if (micButton.hidden === needsButton) micButton.hidden = !needsButton;
-    stringButtons.forEach((button, i) => setPressed(button, i === index));
   }
 
   // buttonText — напис на кнопці, якщо потрібен дотик.
@@ -149,6 +161,12 @@ export function createTunerUi({
     setMode(mode, selected) {
       selectedIndex = mode === 'manual' ? selected : null;
       for (const button of modeButtons) setPressed(button, button.dataset.mode === mode);
+      refreshIdle();
+    },
+
+    /** Звучить еталон струни: { index, frequency }. null — відзвучав. */
+    setReference(value) {
+      reference = value;
       refreshIdle();
     },
 

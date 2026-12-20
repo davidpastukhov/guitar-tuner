@@ -24,13 +24,16 @@
   </table>
 
   <script type="module">
-    import { A4, ATTACK, COLORS, METRONOME, PITCH, SMOOTHING, TUNING } from '../js/config.js';
+    import {
+      A4, ATTACK, COLORS, METRONOME, PITCH, PLUCK, REFERENCE_TONE, SMOOTHING, TUNING,
+    } from '../js/config.js';
     import { loadSettings, saveSettings, STORAGE_KEY } from '../js/settings.js';
+    import { renderPluck } from '../js/sound/pluck.js';
     import { createAttackDetector } from '../js/tuner/attack.js';
     import { centsToColor } from '../js/tuner/color.js';
     import { createHoldDetector, createReadySignal } from '../js/tuner/hold.js';
     import { centsBetween, formatCents, nearestIndex, noteFrequency, parseNote } from '../js/tuner/notes.js';
-    import { createMedianFilter, detectPitch } from '../js/tuner/pitch.js';
+    import { createMedianFilter, detectPitch, rms } from '../js/tuner/pitch.js';
     import { chooseTuning, currentTuning } from '../js/tuner/tuning-choice.js';
     import { INSTRUMENTS } from '../js/tuner/tunings.js';
     import { VISUALIZATIONS } from '../js/tuner/visualizations/index.js';
@@ -150,6 +153,35 @@
       report(`Укулеле, звук ${frequency} Гц → ${ukuleleNotes[i]}`, index === i, ukuleleNotes[index] ?? 'не знайдено');
     });
 
+    // Еталонний тон: кожна нота всіх строїв, зокрема з крайніми A4
+    const toneNotes = [...new Set(INSTRUMENTS.flatMap(({ tunings }) => tunings.flatMap(({ notes }) => notes)))];
+    for (const sampleRate of [44100, 48000]) {
+      for (const note of toneNotes) {
+        let worst = 0;
+        let isFound = true;
+        let peak = 0;
+        let isFading = true;
+        for (const a4 of [A4.min, A4.default, A4.max]) {
+          const frequency = noteFrequency(note, a4);
+          const samples = renderPluck({ frequency, sampleRate });
+          for (const seconds of [0.1, 0.8, 1.6]) {
+            const from = Math.round(seconds * sampleRate);
+            const pitch = detectPitch(samples.subarray(from, from + SIZE), sampleRate, PITCH);
+            if (pitch) worst = Math.max(worst, Math.abs(centsBetween(pitch.frequency, frequency)));
+            else isFound = false;
+          }
+          peak = samples.reduce((max, sample) => Math.max(max, Math.abs(sample)), peak);
+          const level = (seconds) => rms(samples.subarray(Math.round(seconds * sampleRate)).subarray(0, SIZE));
+          isFading &&= level(0.1) > level(0.8) && level(0.8) > level(1.6)
+            && samples[0] === 0 && samples.at(-1) === 0;
+        }
+        report(`Еталон ${note}, ${sampleRate}: висота`, isFound && worst <= MAX_CENTS,
+          isFound ? `до ${worst.toFixed(3)} цента` : 'частоту не знайдено');
+        report(`Еталон ${note}, ${sampleRate}: гучність і згасання`, isFading && peak <= PLUCK.level + 1e-6,
+          `найбільше ${peak.toFixed(2)}, ${isFading ? 'стихає' : 'не стихає'}`);
+      }
+    }
+
     // Колір, підпис центів і «Готово»
     const [green, yellow, , red] = COLORS.deviation.map(({ cents }) => centsToColor(cents, COLORS.deviation));
     for (const [cents, expected] of [[0, green], [5, green], [-5, green], [10, yellow], [-10, yellow], [30, red], [-400, red]]) {
@@ -223,7 +255,7 @@
       const initial = {
         mode: 'auto', instrumentId: 'guitar', tuningIds: { guitar: 'standard', ukulele: 'standard' },
         visualizationId: 'wave', favoriteVisualizationId: 'wave',
-        a4: A4.default, vibration: true,
+        a4: A4.default, referenceTone: true, referenceVolume: REFERENCE_TONE.volume.default, vibration: true,
         bpm: METRONOME.bpm.default, meterId: '4/4', soundId: 'standard', volume: METRONOME.volume.default,
       };
       // Дані з версії, де улюбленої візуалізації ще не було.
@@ -232,6 +264,7 @@
         ['порожні', '', initial], ['пошкоджені', '{oops', initial], ['невідомий режим', '{"mode":"x"}'],
         ['A4 замале', '{"a4":429}'], ['A4 завелике', '{"a4":451}'], ['A4 — рядок', '{"a4":"440"}'],
         ['некоректна вібрація', '{"vibration":"так"}'],
+        ['некоректний еталонний тон', '{"referenceTone":1}'], ['гучність тону замала', '{"referenceVolume":5}'],
         ['BPM замале', '{"bpm":29}'], ['BPM завелике', '{"bpm":251}'], ['BPM дробове', '{"bpm":100.5}'],
         ['гучність завелика', '{"volume":101}'],
         ['невідомий інструмент', '{"instrumentId":"x"}'],
@@ -244,7 +277,7 @@
       }
       const changed = { mode: 'manual', instrumentId: 'ukulele', tuningIds: { guitar: 'open-g', ukulele: 'low-g' },
         visualizationId: 'bar', favoriteVisualizationId: null, a4: A4.min,
-        vibration: false, bpm: 72, meterId: '6/8', soundId: 'glass', volume: 40 };
+        referenceTone: false, referenceVolume: 40, vibration: false, bpm: 72, meterId: '6/8', soundId: 'glass', volume: 40 };
       for (const [name, value, expected] of [
         ['збереження, режим завжди «Авто»', changed, { ...changed, mode: 'auto' }],
         ['старий формат: стрій гітари збережено', { mode: 'manual', tuningId: 'open-g' },

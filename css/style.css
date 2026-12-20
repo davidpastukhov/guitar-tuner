@@ -426,6 +426,18 @@ main {
   accent-color: var(--accent);
 }
 
+/* Повзунок із підписом ліворуч. */
+.slider-row {
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.slider-row:has(:disabled) {
+  opacity: 0.35;
+}
+
 .option-notes {
   display: block;
   font-size: 15px;
