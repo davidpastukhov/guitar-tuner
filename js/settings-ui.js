@@ -11,6 +11,7 @@ const visualizationList = document.getElementById('visualization-list');
 const a4Value = document.getElementById('a4-value');
 const a4Down = document.getElementById('a4-down');
 const a4Up = document.getElementById('a4-up');
+const calibrationOpen = document.getElementById('calibration-open');
 const referenceTone = document.getElementById('reference-tone');
 const referenceVolume = document.getElementById('reference-volume');
 const vibration = document.getElementById('vibration');
@@ -78,6 +79,7 @@ function showChoices(list, group, items, selectedId, onChange, favorite = null) 
   }));
 }
 
+/** Повертає функцію, що показує нове значення, встановлене не кнопками. */
 function showA4(initial, onChange) {
   let a4 = initial;
 
@@ -97,6 +99,11 @@ function showA4(initial, onChange) {
   a4Down.onclick = () => step(-A4.step);
   a4Up.onclick = () => step(A4.step);
   render();
+
+  return (value) => {
+    a4 = value;
+    render();
+  };
 }
 
 /** Повзунок гучності: onChange — під час руху, onCommit — коли його відпустили. */
@@ -115,15 +122,26 @@ function show(section, text) {
   if (!dialog.open) dialog.showModal();
 }
 
-/** Головні налаштування. settings — поточні значення; on…Change викликаються одразу після кожної зміни. */
+/** Головні налаштування. settings — поточні значення; on…Change викликаються одразу після кожної зміни.
+ *  onCalibrationListen(onSound) — див. listen у tuner/calibration-ui.js. */
 export function openTunerSettings({
-  settings, onThemeChange, onVisualizationChange, onFavoriteChange, onA4Change,
+  settings, onThemeChange, onVisualizationChange, onFavoriteChange, onA4Change, onCalibrationListen,
   onReferenceToneChange, onReferenceVolumeChange, onReferenceVolumeCommit, onVibrationChange,
 }) {
   showChoices(themeList, 'theme', THEMES, settings.theme, onThemeChange);
   showChoices(visualizationList, 'visualization', VISUALIZATIONS, settings.visualizationId, onVisualizationChange,
     { id: settings.favoriteVisualizationId, onChange: onFavoriteChange });
-  showA4(settings.a4, onA4Change);
+  const setA4 = showA4(settings.a4, onA4Change);
+  calibrationOpen.onclick = async () => {
+    const { openCalibration } = await import('./tuner/calibration-ui.js');
+    openCalibration({
+      listen: onCalibrationListen,
+      onApply(a4) {
+        setA4(a4);
+        onA4Change(a4);
+      },
+    });
+  };
   referenceTone.checked = settings.referenceTone;
   referenceVolume.disabled = !settings.referenceTone;
   referenceTone.onchange = () => {

@@ -199,6 +199,7 @@
         <output id="a4-value"></output>
         <button id="a4-up" type="button" aria-label="Збільшити на 1 Гц">+</button>
       </div>
+      <button id="calibration-open" class="option-button" type="button">Підлаштуватися під інший інструмент</button>
     </fieldset>
     <fieldset class="options" data-section="tuner">
       <legend>Еталонний тон</legend>
@@ -238,6 +239,18 @@
     </ul>
     <p>Різницю до 5 центів на слух майже не помітно, тому в цих межах струна вважається настроєною.</p>
     <button class="sheet-main" type="button" data-close>Зрозуміло</button>
+  </dialog>
+
+  <dialog id="calibration" class="sheet" aria-labelledby="calibration-title">
+    <h2 id="calibration-title" tabindex="-1" autofocus>Підлаштуватися під інший інструмент</h2>
+    <p id="calibration-text" role="status"></p>
+    <div id="calibration-notes" class="calibration-notes" aria-hidden="true"></div>
+    <p id="calibration-status" class="calibration-status" role="status"></p>
+    <button id="calibration-apply" class="sheet-main" type="button" hidden>Застосувати</button>
+    <button id="calibration-retry" class="sheet-main" type="button" hidden>Спробувати ще раз</button>
+    <div class="sheet-row">
+      <button id="calibration-cancel" type="button">Скасувати</button>
+    </div>
   </dialog>
 
   <dialog id="preset-editor" class="sheet" aria-labelledby="preset-editor-title">

@@ -27,12 +27,13 @@
 
   <script type="module">
     import {
-      A4, ATTACK, METRONOME, PITCH, PLUCK, REFERENCE_TONE, SMOOTHING, TUNING,
+      A4, ATTACK, CALIBRATION, METRONOME, PITCH, PLUCK, REFERENCE_TONE, SMOOTHING, TUNING,
     } from '../js/config.js';
     import { loadSettings, saveSettings, STORAGE_KEY } from '../js/settings.js';
     import { playPluck } from '../js/sound/pluck.js';
     import { COLORS, createTheme, THEMES } from '../js/theme.js';
     import { createAttackDetector } from '../js/tuner/attack.js';
+    import { averageDeviation, createCalibration } from '../js/tuner/calibration.js';
     import { centsToColor, parseHex } from '../js/tuner/color.js';
     import { createHoldDetector, createReadySignal } from '../js/tuner/hold.js';
     import { centsBetween, formatCents, nearestIndex, noteFrequency, parseNote } from '../js/tuner/notes.js';
@@ -200,6 +201,43 @@
         }
       }
     }
+
+    // Калібрування. Ноти [назва, розлад у центах] звучать по черзі: 0,9 с звуку, 0,3 с тиші.
+    function calibrate(played, pitchA4, { pause = 300 } = {}) {
+      const calibration = createCalibration(CALIBRATION, A4);
+      let time = 0;
+      for (const [note, detune = 0] of played) {
+        const frequency = noteFrequency(note, pitchA4) * 2 ** (detune / 1200);
+        for (let t = 0; t < 900; t += 16, time += 16) {
+          const wobble = 2 ** (2 * Math.sin(t / 40) / 1200); // ±2 центи, як у живої струни
+          calibration.push({ frequency: frequency * wobble, isSettling: t < 120, time });
+        }
+        for (let t = 0; t < pause; t += 16, time += 16) calibration.push({ frequency: null, isSettling: false, time });
+      }
+      return calibration;
+    }
+    const scale = [['E2'], ['A2'], ['D3'], ['G3'], ['B3'], ['E4']];
+    for (const pitchA4 of [430, 437, 440, 445, 450]) {
+      const { result } = calibrate(scale, pitchA4);
+      report(`Калібрування: ${pitchA4} Гц`, result?.status === 'done' && result.a4 === pitchA4,
+        JSON.stringify(result));
+    }
+    for (const [name, played, pitchA4, expected, options] of [
+      ['викиди відкинуто', [['E2'], ['A2', 35], ['D3'], ['G3', -40], ['B3'], ['E4'], ['A2']], 437, 'done 437'],
+      ['невеликий розлад усереднено', [['E2', 3], ['A2', -3], ['D3', 2], ['G3', -2], ['B3', 0]], 437, 'done 437'],
+      ['та сама нота кілька разів', Array(5).fill(['A3']), 442, 'done 442'],
+      ['без пауз', scale, 435, 'done 435', { pause: 0 }],
+      ['нижче межі', scale, 428, 'outside 428'],
+      ['вище межі', scale, 452, 'outside 452'],
+      ['замало нот', scale.slice(0, 4), 437, 'null'],
+      ['ноти надто різні', [0, 25, 50, 75, 12, 37, 62, 87].map((cents) => ['A3', cents]), 440, 'unclear'],
+    ]) {
+      const { result } = calibrate(played, pitchA4, options);
+      const actual = result ? [result.status, result.a4].join(' ').trim() : 'null';
+      report(`Калібрування: ${name}`, actual === expected, actual);
+    }
+    const around = averageDeviation([48, -49, 50, -48, 49], CALIBRATION.outlierCents);
+    report('Калібрування: межа ±50 центів', around.count === 5 && Math.abs(around.cents) > 49, around.cents.toFixed(1));
 
     // Теми: однаковий набір змінних і достатній контраст
     const themeSheet = [...document.styleSheets].find(({ href }) => href.endsWith('theme.css'));

@@ -61,6 +61,7 @@ export function createTuner(settings, { onTuningOpen, onThemeChange }) {
   let timbre = null; // звучання еталонного тону поточного інструмента
   let stringIndex = 0; // вибрана вручну або остання визначена струна; 0 — верхня на грифі
   let shownInstrument = null;
+  let onSound = null; // калібрування: звук іде туди, а не на екран тюнера
 
   // Також перераховує частоти після зміни A4.
   function applyTuning() {
@@ -146,6 +147,7 @@ export function createTuner(settings, { onTuningOpen, onThemeChange }) {
         applyTuning();
         saveSettings(settings);
       },
+      onCalibrationListen: listenFor,
       onReferenceToneChange(enabled) {
         settings.referenceTone = enabled;
         if (!enabled) tone.stop();
@@ -167,6 +169,16 @@ export function createTuner(settings, { onTuningOpen, onThemeChange }) {
     });
   }
 
+  // Калібрування слухає замість тюнера. null — знову слухає тюнер.
+  function listenFor(listener) {
+    onSound = listener;
+    tone.stop();
+    forgetPitch();
+    ui.showSilence();
+    // Виклик із дотику: браузер, що чекав на нього, тепер увімкне мікрофон.
+    if (listener && input.state !== 'running') startListening();
+  }
+
   async function startListening() {
     if (input.state === 'off') {
       cancelAnimationFrame(frameId);
@@ -180,6 +192,7 @@ export function createTuner(settings, { onTuningOpen, onThemeChange }) {
       if (!isActive) return;
       console.error(error);
       ui.showError(error);
+      onSound?.(null);
       return;
     }
     // Поки браузер питав дозвіл, могли відкрити іншу вкладку.
@@ -207,6 +220,7 @@ export function createTuner(settings, { onTuningOpen, onThemeChange }) {
       if (input.state === 'off') ui.showMicOff();
       // Зазвичай звук запускається сам за мить: не блимаємо кнопкою.
       else if (now - startedAt > AUDIO.startButtonDelayMs) ui.showTapToStart();
+      if (now - startedAt > AUDIO.startButtonDelayMs) onSound?.(null);
       return;
     }
 
@@ -214,6 +228,11 @@ export function createTuner(settings, { onTuningOpen, onThemeChange }) {
     const recent = samples.subarray(-Math.round(ATTACK.levelSeconds * sampleRate));
     const isSettling = attack.push(rms(recent), now);
     const pitch = detectPitch(samples, sampleRate, PITCH);
+    if (onSound) {
+      onSound({ frequency: pitch?.frequency ?? null, isSettling, time: now });
+      visualization?.update(reading);
+      return;
+    }
     if (pitch) {
       lastPitchTime = now;
       // Одразу після удару лишаємо попередній показ.
