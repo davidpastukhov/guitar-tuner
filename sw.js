@@ -3,12 +3,13 @@
 // запуску, тому файли різних версій не змішуються.
 
 // Хеш умісту файлів. Після будь-яких змін онови: правильне значення показує tests/pwa.html.
-const VERSION = '8e0a2a250420';
+const VERSION = '2d6b2dd1ab57';
 
 const FILES = [
   './index.html',
   './manifest.json',
   './css/style.css',
+  './css/theme.css',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
@@ -37,6 +38,7 @@ const FILES = [
   './js/sound/volume.js',
   './js/swipe.js',
   './js/tabs.js',
+  './js/theme.js',
   './js/tuner/attack.js',
   './js/tuner/audio-input.js',
   './js/tuner/color.js',

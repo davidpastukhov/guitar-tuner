@@ -1,6 +1,7 @@
 // «Стрілка»: аналоговий індикатор із дугою від −50 до +50 центів.
 
-import { COLORS, NEEDLE, TUNING, VISUAL } from '../../config.js';
+import { NEEDLE, TUNING, VISUAL } from '../../config.js';
+import { COLORS } from '../../theme.js';
 import {
   centsToPosition, createCanvasView, createFadingGradient, drawScaleLabels, forEachTick,
 } from './canvas-view.js';
@@ -65,8 +66,8 @@ function draw() {
 function drawZone({ x, y, radius }) {
   const { context } = view;
   const gradient = context.createRadialGradient(x, y, radius * 0.35, x, y, radius);
-  gradient.addColorStop(0, COLORS.inTuneZoneEdge);
-  gradient.addColorStop(1, COLORS.inTuneZoneStrong);
+  gradient.addColorStop(0, COLORS.zoneEdge);
+  gradient.addColorStop(1, COLORS.zoneStrong);
   context.fillStyle = gradient;
   context.beginPath();
   context.moveTo(x, y);

@@ -1,9 +1,11 @@
 // Збереження налаштувань у localStorage.
 
 import { A4, METRONOME, REFERENCE_TONE } from './config.js';
+import { THEMES } from './theme.js';
 import { restoreChoice } from './tuner/tuning-choice.js';
 import { VISUALIZATIONS } from './tuner/visualizations/index.js';
 
+// Той самий ключ і поле theme читає скрипт у <head> index.html.
 export const STORAGE_KEY = 'guitar-tuner-settings';
 
 const DEFAULTS = {
@@ -19,6 +21,7 @@ const DEFAULTS = {
   meterId: '4/4',
   soundId: 'standard',
   volume: METRONOME.volume.default,
+  theme: THEMES[0].id,
 };
 
 function isIntegerBetween(value, { min, max }) {
@@ -54,6 +57,7 @@ export function loadSettings() {
   if (!isIntegerBetween(settings.referenceVolume, REFERENCE_TONE.volume)) {
     settings.referenceVolume = DEFAULTS.referenceVolume;
   }
+  if (!THEMES.some(({ id }) => id === settings.theme)) settings.theme = DEFAULTS.theme;
   for (const name of ['referenceTone', 'vibration']) {
     if (typeof settings[name] !== 'boolean') settings[name] = DEFAULTS[name];
   }

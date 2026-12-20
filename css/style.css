@@ -1,15 +1,6 @@
+/* Кольори — лише змінні з css/theme.css. */
+
 :root {
-  color-scheme: dark;
-  --bg: #14181c;
-  --surface: #232a30;
-  --tab-bar: #2b343b; /* трохи світліше за --surface, щоб поля під вкладками не зливалися з ними */
-  --tab-pill: #2f5a41; /* «таблетка» під іконкою активної вкладки */
-  --selected: #23402f; /* вибраний рядок списку */
-  --text: #f2f4f5;
-  --text-dim: #9aa4ab;
-  --accent: #4ade80;
-  --first-beat: #facc15;
-  --favorite: #facc15;
   --note-size: clamp(96px, 30vw, 140px);
 }
 
@@ -325,7 +316,7 @@ main {
 }
 
 .string.is-ready[aria-pressed="true"]::after {
-  color: #15803d;
+  color: var(--accent-inverse);
 }
 
 .string-number {
@@ -494,7 +485,7 @@ body.is-minimal {
   font-size: 72px;
 }
 
-/* На кольоровому фоні весь текст світлий. */
+/* На кольоровому фоні весь текст — основного кольору. */
 .is-minimal #tuner :is(.note, .note sub, .values dt, .status, .icon-button, .tuning-button) {
   color: var(--text);
 }
@@ -545,7 +536,7 @@ body.is-minimal {
 }
 
 .sheet::backdrop {
-  background: rgba(0, 0, 0, 0.6);
+  background: var(--backdrop);
 }
 
 .sheet h2 {

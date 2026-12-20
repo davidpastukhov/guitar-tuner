@@ -19,3 +19,8 @@ export function centsToColor(cents, stops) {
 function toCss(color) {
   return `rgb(${color.map(Math.round).join(', ')})`;
 }
+
+/** '#rrggbb' → [r, g, b]. */
+export function parseHex(hex) {
+  return [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
+}

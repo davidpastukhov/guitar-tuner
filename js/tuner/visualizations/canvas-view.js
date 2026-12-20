@@ -1,6 +1,7 @@
 // Спільне для візуалізацій на canvas: розмір, чіткість на щільних екранах, шкала центів.
 
-import { COLORS, VISUAL } from '../../config.js';
+import { VISUAL } from '../../config.js';
+import { COLORS } from '../../theme.js';
 import { formatCents } from '../notes.js';
 
 /** onResize викликається після кожної зміни розміру: вона стирає малюнок. */

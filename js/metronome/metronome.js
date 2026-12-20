@@ -15,7 +15,8 @@ import { createWakeLock } from './wake-lock.js';
 
 const DEFAULT_METER = '4/4';
 
-export function createMetronome(settings) {
+/** onThemeChange(id) — у налаштуваннях вибрано тему. */
+export function createMetronome(settings, { onThemeChange }) {
   let context = null;
   let volume = null; // спільна гучність: метроном і зразок звуку
   let output = null; // через нього йдуть усі заплановані удари, щоб їх можна було заглушити
@@ -229,6 +230,7 @@ export function createMetronome(settings) {
         saveSettings(settings);
         playSample();
       },
+      onThemeChange,
     });
   }
 

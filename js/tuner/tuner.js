@@ -1,7 +1,8 @@
 // Тюнер: поєднує мікрофон, визначення ноти, візуалізацію та екран.
 
-import { ATTACK, AUDIO, COLORS, PITCH, SMOOTHING, TUNING } from '../config.js';
+import { ATTACK, AUDIO, PITCH, SMOOTHING, TUNING } from '../config.js';
 import { saveSettings } from '../settings.js';
+import { COLORS } from '../theme.js';
 import { createAttackDetector } from './attack.js';
 import { createAudioInput } from './audio-input.js';
 import { centsToColor } from './color.js';
@@ -16,8 +17,11 @@ import { VISUALIZATIONS } from './visualizations/index.js';
 
 const SILENCE = { note: null, cents: null, color: null };
 
-/** onTuningOpen — дотик до назви строю: відкрити вибір інструмента й строю. */
-export function createTuner(settings, { onTuningOpen }) {
+/**
+ * onTuningOpen — дотик до назви строю: відкрити вибір інструмента й строю.
+ * onThemeChange(id) — у налаштуваннях вибрано тему.
+ */
+export function createTuner(settings, { onTuningOpen, onThemeChange }) {
   const input = createAudioInput();
   const median = createMedianFilter(SMOOTHING.medianSize);
   const smoother = createCentsSmoother(SMOOTHING);
@@ -157,6 +161,7 @@ export function createTuner(settings, { onTuningOpen }) {
         settings.vibration = enabled;
         saveSettings(settings);
       },
+      onThemeChange,
     });
   }
 
@@ -268,5 +273,11 @@ export function createTuner(settings, { onTuningOpen }) {
 
     /** У settings вибрано інший інструмент або стрій. */
     refreshTuning: applyTuning,
+
+    /** Змінилися кольори. Історію починаємо спочатку: її намальовано кольорами старої теми. */
+    refreshTheme() {
+      forgetPitch();
+      clearVisualization();
+    },
   };
 }

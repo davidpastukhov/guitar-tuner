@@ -1,6 +1,7 @@
 // «Хвиля»: вертикальна стрічка кардіографа. Центи — по горизонталі, час тече знизу вгору.
 
-import { COLORS, TUNING, WAVE } from '../../config.js';
+import { TUNING, WAVE } from '../../config.js';
+import { COLORS } from '../../theme.js';
 import { formatCents } from '../notes.js';
 import {
   centsToPosition, createCanvasView, createFadingGradient, drawScaleLabels,
@@ -88,7 +89,7 @@ function drawGrid() {
   const left = toX(-edge);
   const right = toX(edge);
   context.fillStyle = createFadingGradient(
-    view, [left, 0, right, 0], COLORS.inTuneZone, COLORS.inTuneZoneEdge, WAVE.zoneFadeCents / edge,
+    view, [left, 0, right, 0], COLORS.zone, COLORS.zoneEdge, WAVE.zoneFadeCents / edge,
   );
   context.fillRect(left, 0, right - left, getBottom());
 

@@ -1,0 +1,67 @@
+/* Усі кольори застосунку. Обидві теми мають однаковий набір змінних: це й контраст
+   перевіряє tests/pitch.html. Полотна візуалізацій беруть кольори звідси через js/theme.js. */
+
+:root {
+  color-scheme: dark;
+  --bg: #14181c;
+  --surface: #232a30;
+  --tab-bar: #2b343b; /* трохи відрізняється від --surface, щоб поля під вкладками не зливалися з ними */
+  --tab-pill: #2f5a41; /* «таблетка» під іконкою активної вкладки */
+  --selected: #223e2e; /* вибраний рядок списку */
+  --text: #f2f4f5;
+  --text-dim: #9aa4ab;
+  --accent: #4ade80;
+  --accent-inverse: #15803d; /* акцент на тлі кольору --text */
+  --first-beat: #facc15;
+  --favorite: #facc15;
+
+  /* Відхилення від ноти. Лише #rrggbb: між ними js/tuner/color.js будує плавний перехід. */
+  --in-tune: #4ade80;
+  --near: #facc15;
+  --off: #ff5c5c;
+
+  /* Полотна візуалізацій. …-edge — той самий колір, повністю прозорий. */
+  --zone: rgba(74, 222, 128, 0.16);
+  --zone-strong: rgba(74, 222, 128, 0.3);
+  --zone-edge: rgba(74, 222, 128, 0);
+  --zero-line: rgba(242, 244, 245, 0.45);
+  --guide: rgba(242, 244, 245, 0.1);
+  --axis: rgba(242, 244, 245, 0.38); /* вісь і великі поділки */
+  --axis-edge: rgba(242, 244, 245, 0);
+  --slider: #f2f4f5; /* повзунок «Шкали»: не має зливатися із зеленою зоною */
+  --scale: #7d878e; /* підписи шкали */
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #eef1f3;
+  --surface: #ffffff;
+  --tab-bar: #dfe5e9;
+  --tab-pill: #b9e2c7;
+  --selected: #dcf3e4;
+  --text: #1a2025;
+  --text-dim: #525d65;
+  --accent: #15793a;
+  --accent-inverse: #4ade80;
+  --first-beat: #966b00;
+  --favorite: #966b00;
+
+  --in-tune: #15803d;
+  --near: #966b00;
+  --off: #c81e1e;
+
+  --zone: rgba(21, 128, 61, 0.14);
+  --zone-strong: rgba(21, 128, 61, 0.28);
+  --zone-edge: rgba(21, 128, 61, 0);
+  --zero-line: rgba(26, 32, 37, 0.5);
+  --guide: rgba(26, 32, 37, 0.12);
+  --axis: rgba(26, 32, 37, 0.45);
+  --axis-edge: rgba(26, 32, 37, 0);
+  --slider: #1a2025;
+  --scale: #5d6870;
+}
+
+/* Тло за вікнами, однакове в обох темах. Старі браузери не передають сюди змінних із :root. */
+::backdrop {
+  --backdrop: rgba(0, 0, 0, 0.6);
+}

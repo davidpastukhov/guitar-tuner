@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Перевірка тюнера</title>
   <link rel="icon" href="data:,">
+  <meta name="theme-color" content="">
+  <link rel="stylesheet" href="../css/theme.css">
   <link rel="stylesheet" href="./tests.css">
 </head>
 <body>
@@ -25,12 +27,13 @@
 
   <script type="module">
     import {
-      A4, ATTACK, COLORS, METRONOME, PITCH, PLUCK, REFERENCE_TONE, SMOOTHING, TUNING,
+      A4, ATTACK, METRONOME, PITCH, PLUCK, REFERENCE_TONE, SMOOTHING, TUNING,
     } from '../js/config.js';
     import { loadSettings, saveSettings, STORAGE_KEY } from '../js/settings.js';
     import { renderPluck } from '../js/sound/pluck.js';
+    import { COLORS, createTheme, THEMES } from '../js/theme.js';
     import { createAttackDetector } from '../js/tuner/attack.js';
-    import { centsToColor } from '../js/tuner/color.js';
+    import { centsToColor, parseHex } from '../js/tuner/color.js';
     import { createHoldDetector, createReadySignal } from '../js/tuner/hold.js';
     import { centsBetween, formatCents, nearestIndex, noteFrequency, parseNote } from '../js/tuner/notes.js';
     import { createMedianFilter, detectPitch, rms } from '../js/tuner/pitch.js';
@@ -182,6 +185,55 @@
       }
     }
 
+    // Теми: однаковий набір змінних і достатній контраст
+    const themeSheet = [...document.styleSheets].find(({ href }) => href.endsWith('theme.css'));
+    const themeRules = [...themeSheet.cssRules]
+      .filter(({ selectorText }) => selectorText?.startsWith(':root'));
+    const [darkNames, lightNames] = themeRules.map(({ style }) => [...style].filter((name) => name.startsWith('--')));
+    const unpaired = [...darkNames.filter((name) => !lightNames.includes(name)),
+      ...lightNames.filter((name) => !darkNames.includes(name))];
+    report('Теми: однаковий набір змінних', themeRules.length === 2 && unpaired.length === 0,
+      unpaired.join(', ') || `${darkNames.length} змінних`);
+
+    // Формула контрасту WCAG: від 1 до 21.
+    function luminance(hex) {
+      const [r, g, b] = parseHex(hex).map((value) => value / 255)
+        .map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    }
+    function contrast(first, second) {
+      const [dark, light] = [luminance(first), luminance(second)].sort((a, b) => a - b);
+      return (light + 0.05) / (dark + 0.05);
+    }
+
+    const TEXT = 4.5; // звичайний текст
+    const LARGE = 3; // великий текст, індикація, піктограми
+    const theme = createTheme({ id: 'dark', onChange() {} });
+    for (const { id, name } of THEMES.filter((item) => item.id !== 'system')) {
+      theme.select(id);
+      const style = getComputedStyle(document.documentElement);
+      const read = (variable) => style.getPropertyValue(`--${variable}`).trim();
+      for (const [minimum, colors, backgrounds] of [
+        [TEXT, ['text', 'text-dim'], ['bg', 'surface', 'tab-bar']],
+        [TEXT, ['text', 'text-dim', 'accent'], ['selected']],
+        [TEXT, ['bg'], ['accent', 'text']],
+        [TEXT, ['scale'], ['bg']],
+        [LARGE, ['in-tune', 'near', 'off', 'slider', 'first-beat', 'favorite'], ['bg']],
+        [LARGE, ['accent'], ['bg', 'surface', 'tab-pill']],
+        [LARGE, ['accent-inverse'], ['text']],
+      ]) {
+        for (const color of colors) {
+          for (const background of backgrounds) {
+            const value = contrast(read(color), read(background));
+            report(`${name}: ${color} на ${background}`, value >= minimum, `${value.toFixed(1)} з ${minimum}`);
+          }
+        }
+      }
+      report(`${name}: колір рядка стану`, document.querySelector('meta[name="theme-color"]').content === read('bg'),
+        read('bg'));
+    }
+    theme.select('dark');
+
     // Колір, підпис центів і «Готово»
     const [green, yellow, , red] = COLORS.deviation.map(({ cents }) => centsToColor(cents, COLORS.deviation));
     for (const [cents, expected] of [[0, green], [5, green], [-5, green], [10, yellow], [-10, yellow], [30, red], [-400, red]]) {
@@ -257,6 +309,7 @@
         visualizationId: 'wave', favoriteVisualizationId: 'wave',
         a4: A4.default, referenceTone: true, referenceVolume: REFERENCE_TONE.volume.default, vibration: true,
         bpm: METRONOME.bpm.default, meterId: '4/4', soundId: 'standard', volume: METRONOME.volume.default,
+        theme: 'dark',
       };
       // Дані з версії, де улюбленої візуалізації ще не було.
       const noFavorite = { ...initial, favoriteVisualizationId: null };
@@ -267,6 +320,7 @@
         ['некоректний еталонний тон', '{"referenceTone":1}'], ['гучність тону замала', '{"referenceVolume":5}'],
         ['BPM замале', '{"bpm":29}'], ['BPM завелике', '{"bpm":251}'], ['BPM дробове', '{"bpm":100.5}'],
         ['гучність завелика', '{"volume":101}'],
+        ['невідома тема', '{"theme":"x"}'],
         ['невідомий інструмент', '{"instrumentId":"x"}'],
         ['невідомі строї', '{"tuningIds":{"guitar":"x","ukulele":5}}'],
         ['строї — не об’єкт', '{"tuningIds":"x"}'],
@@ -277,7 +331,8 @@
       }
       const changed = { mode: 'manual', instrumentId: 'ukulele', tuningIds: { guitar: 'open-g', ukulele: 'low-g' },
         visualizationId: 'bar', favoriteVisualizationId: null, a4: A4.min,
-        referenceTone: false, referenceVolume: 40, vibration: false, bpm: 72, meterId: '6/8', soundId: 'glass', volume: 40 };
+        referenceTone: false, referenceVolume: 40, vibration: false, bpm: 72, meterId: '6/8', soundId: 'glass', volume: 40,
+        theme: 'system' };
       for (const [name, value, expected] of [
         ['збереження, режим завжди «Авто»', changed, { ...changed, mode: 'auto' }],
         ['старий формат: стрій гітари збережено', { mode: 'manual', tuningId: 'open-g' },

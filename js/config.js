@@ -115,34 +115,13 @@ export const REFERENCE_TONE = {
   suspendDelayMs: 100,
 };
 
-const GREEN = [74, 222, 128];
-const YELLOW = [250, 204, 21];
-const RED = [255, 92, 92];
-
-export const COLORS = {
-  // Колір за модулем відхилення. Між точками — плавний перехід.
-  deviation: [
-    { cents: TUNING.inTuneCents, color: GREEN },
-    { cents: 8, color: YELLOW },
-    { cents: 12, color: YELLOW },
-    { cents: 18, color: RED },
-  ],
-  inTune: `rgb(${GREEN.join(', ')})`,
-  inTuneZone: 'rgba(74, 222, 128, 0.16)',
-  inTuneZoneStrong: 'rgba(74, 222, 128, 0.3)',
-  inTuneZoneEdge: 'rgba(74, 222, 128, 0)',
-  zeroLine: 'rgba(242, 244, 245, 0.45)',
-  guide: 'rgba(242, 244, 245, 0.1)',
-  // Вісь і великі поділки; axisEdge — той самий колір, повністю прозорий.
-  axis: 'rgba(242, 244, 245, 0.38)',
-  axisEdge: 'rgba(242, 244, 245, 0)',
-  // Повзунок «Шкали»: світлий, щоб не зливався із зеленою зоною.
-  slider: '#f2f4f5',
-  // Підписи шкали.
-  scale: '#7d878e',
-  // Те саме, що --bg у style.css.
-  background: '#14181c',
-};
+// Колір за модулем відхилення: змінна з css/theme.css. Між точками — плавний перехід.
+export const DEVIATION = [
+  { cents: TUNING.inTuneCents, variable: '--in-tune' },
+  { cents: 8, variable: '--near' },
+  { cents: 12, variable: '--near' },
+  { cents: 18, variable: '--off' },
+];
 
 // Спільне для всіх візуалізацій.
 export const VISUAL = {
@@ -233,6 +212,6 @@ export const METRONOME = {
 };
 
 export const MINIMAL = {
-  // Частка кольору відхилення у фоні; решта — звичайний темний фон.
+  // Частка кольору відхилення у фоні; решта — звичайний фон теми.
   tintPercent: 35,
 };

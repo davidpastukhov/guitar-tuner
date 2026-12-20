@@ -1,6 +1,7 @@
 // «Шкала»: горизонтальна лінійка з поділками й повзунком. Центр — 0 центів.
 
-import { BAR, COLORS, TUNING, VISUAL } from '../../config.js';
+import { BAR, TUNING, VISUAL } from '../../config.js';
+import { COLORS } from '../../theme.js';
 import {
   centsToPosition, createCanvasView, createFadingGradient, drawScaleLabels, forEachTick,
 } from './canvas-view.js';
@@ -59,12 +60,12 @@ function drawZone(middle) {
   const top = middle - BAR.zoneHeight / 2;
   const left = toX(-TUNING.inTuneCents);
   context.fillStyle = createFadingGradient(
-    view, [0, top, 0, top + BAR.zoneHeight], COLORS.inTuneZoneStrong, COLORS.inTuneZoneEdge, 0.4,
+    view, [0, top, 0, top + BAR.zoneHeight], COLORS.zoneStrong, COLORS.zoneEdge, 0.4,
   );
   context.fillRect(left, top, toX(TUNING.inTuneCents) - left, BAR.zoneHeight);
 }
 
-// Тонка риска з кружечком угорі. Темний контур відділяє її від поділок.
+// Тонка риска з кружечком угорі. Контур кольору фону відділяє її від поділок.
 function drawSlider(middle) {
   const { context } = view;
   const x = toX(value.cents);

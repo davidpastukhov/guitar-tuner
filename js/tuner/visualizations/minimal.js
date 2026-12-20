@@ -15,7 +15,7 @@ export function init() {
 export function update({ color }) {
   if (color === shownColor) return;
   shownColor = color;
-  // Без кольору (тиша) діє звичайний темний фон.
+  // Без кольору (тиша) діє звичайний фон.
   if (color) style.setProperty('--tint', color);
   else style.removeProperty('--tint');
 }

@@ -3,12 +3,14 @@
 import { loadSettings, saveSettings } from './settings.js';
 import { setUpSwipe } from './swipe.js';
 import { createTabs } from './tabs.js';
+import { createTheme } from './theme.js';
 import { createTuner } from './tuner/tuner.js';
 
 const START_TAB = 'tuner'; // застосунок завжди відкривається на тюнері
 
 const settings = loadSettings();
-const tuner = createTuner(settings, { onTuningOpen: () => tabs.open('tunings') });
+const theme = createTheme({ id: settings.theme, onChange: () => tuner.refreshTheme() });
+const tuner = createTuner(settings, { onTuningOpen: () => tabs.open('tunings'), onThemeChange: changeTheme });
 const tabs = createTabs({ initial: START_TAB, onOpen: switchTab });
 
 // Вкладки, що завантажуються при першому відкритті. Кожна повертає функцію, яка її створює.
@@ -19,7 +21,7 @@ const loaders = {
   },
   async metronome() {
     const { createMetronome } = await import('./metronome/metronome.js');
-    return () => createMetronome(settings);
+    return () => createMetronome(settings, { onThemeChange: changeTheme });
   },
 };
 
@@ -52,6 +54,12 @@ function applyTuning() {
   saveSettings(settings);
   tuner.refreshTuning();
   tabs.open('tuner');
+}
+
+function changeTheme(id) {
+  settings.theme = id;
+  saveSettings(settings);
+  theme.select(id);
 }
 
 tuner.start();
