@@ -3,7 +3,7 @@
 // запуску, тому файли різних версій не змішуються.
 
 // Хеш умісту файлів. Після будь-яких змін онови: правильне значення показує tests/pwa.html.
-const VERSION = '891887d7c7d9';
+const VERSION = 'c41f915ceed2';
 
 const FILES = [
   './index.html',
@@ -38,6 +38,7 @@ const FILES = [
   './js/sound/body.js',
   './js/sound/pluck.js',
   './js/sound/string.js',
+  './js/sound/touch.js',
   './js/sound/volume.js',
   './js/swipe.js',
   './js/tabs.js',

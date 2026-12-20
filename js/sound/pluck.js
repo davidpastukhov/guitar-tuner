@@ -1,8 +1,9 @@
-// Звук щипка струни: струна → корпус → кімната. Усі параметри — PLUCK у config.js.
+// Звук щипка струни: палець → струна → корпус → кімната. Усі параметри — PLUCK у config.js.
 
 import { PLUCK } from '../config.js';
 import { addBody, addRoom } from './body.js';
 import { renderString } from './string.js';
+import { addTouch } from './touch.js';
 
 // Готові ноти: повторний дотик звучить одразу, без обчислень.
 const cache = new Map();
@@ -25,10 +26,12 @@ function finish(samples, sampleRate) {
 
 /** Готовий звук ноти частотою frequency, Гц. timbre — ключ PLUCK.timbres. Чиста функція. */
 export function renderPluck({ frequency, sampleRate, timbre = PLUCK.defaultTimbre }) {
-  const { string, body, room } = PLUCK.timbres[timbre];
-  const length = Math.round(PLUCK.seconds * sampleRate);
+  const { touch, string, body, room } = PLUCK.timbres[timbre];
+  const lead = Math.round(touch.leadSeconds * sampleRate); // палець торкається струни раніше, ніж вона звучить
+  const length = Math.round(PLUCK.seconds * sampleRate) - lead;
   const dry = renderString({ frequency, sampleRate, length, string });
-  return finish(addRoom(addBody(dry, sampleRate, body), sampleRate, room), sampleRate);
+  const touched = addTouch(dry, sampleRate, frequency, { ...touch, lead });
+  return finish(addRoom(addBody(touched, sampleRate, body, lead), sampleRate, room), sampleRate);
 }
 
 function getSamples(options) {

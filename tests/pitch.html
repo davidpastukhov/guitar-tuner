@@ -168,6 +168,7 @@
 
     for (const { name: instrument, timbre, tunings } of INSTRUMENTS) {
       report(`${instrument}: тембр існує`, timbre in PLUCK.timbres, timbre);
+      const { leadSeconds } = PLUCK.timbres[timbre].touch; // нота починається після шурхоту пальця
       const toneNotes = [...new Set(tunings.flatMap(({ notes }) => notes))];
       for (const sampleRate of [44100, 48000]) {
         for (const note of toneNotes) {
@@ -180,7 +181,7 @@
             const frequency = noteFrequency(note, a4);
             const samples = await recordPluck({ frequency, timbre }, sampleRate);
             for (const seconds of [0.1, 0.5, 1]) {
-              const from = Math.round(seconds * sampleRate);
+              const from = Math.round((leadSeconds + seconds) * sampleRate);
               const pitch = detectPitch(samples.subarray(from, from + SIZE), sampleRate, PITCH);
               if (pitch) worst = Math.max(worst, Math.abs(centsBetween(pitch.frequency, frequency)));
               else isFound = false;
@@ -201,6 +202,16 @@
             `найбільше ${peak.toFixed(2)}, ${isFading ? 'стихає' : 'не стихає'}, ${isSmooth ? 'плавно' : 'є клацання'}`);
         }
       }
+    }
+
+    // Шурхіт пальця чути до самої ноти, і він тихіший за неї.
+    for (const { name: instrument, timbre } of INSTRUMENTS) {
+      const { leadSeconds } = PLUCK.timbres[timbre].touch;
+      const samples = await recordPluck({ frequency: 196, timbre }, 48000);
+      const loudest = (from, to) => samples.subarray(from * 48000, to * 48000)
+        .reduce((max, sample) => Math.max(max, Math.abs(sample)), 0);
+      const share = loudest(0, leadSeconds) / loudest(leadSeconds, 0.2);
+      report(`${instrument}: шурхіт пальця перед нотою`, share > 0.02 && share < 0.25, `${(share * 100).toFixed(0)} % гучності`);
     }
 
     // Калібрування. Ноти [назва, розлад у центах] звучать по черзі: 0,9 с звуку, 0,3 с тиші.
