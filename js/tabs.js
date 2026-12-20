@@ -27,6 +27,7 @@ export function createTabs({ initial, onOpen }) {
       main.scrollTop = 0;
       slideIn(step);
     }
+    animateIcon(name);
     onOpen(name, previous);
   }
 
@@ -37,6 +38,15 @@ export function createTabs({ initial, onOpen }) {
       { transform: `translateX(${step * NAVIGATION.slideDistance}px)`, opacity: 0 },
       { transform: 'none', opacity: 1 },
     ], { duration: NAVIGATION.slideMs, easing: 'ease-out' });
+  }
+
+  // Іконка активної вкладки один раз «оживає». Самі рухи — у css/style.css.
+  function animateIcon(name) {
+    for (const { classList } of buttons) classList.remove('is-animating');
+    if (reducedMotion.matches) return;
+    const button = buttons[names.indexOf(name)];
+    button.getBoundingClientRect(); // без цього повторний дотик не почав би анімацію спочатку
+    button.classList.add('is-animating');
   }
 
   for (const button of buttons) button.addEventListener('click', () => open(button.dataset.tab));
