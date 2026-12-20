@@ -130,8 +130,12 @@ function fadeEdges() {
   context.globalCompositeOperation = 'source-over';
 }
 
+// Плавна крива замість ламаної: відрізки з'єднують середини між точками, а самі точки лише
+// вигинають лінію.
 function drawLine(points, now) {
   const { context } = view;
+  const at = (i) => ({ x: toX(points[i].cents), y: toY(points[i].time, now) });
+  const middle = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
   context.lineWidth = WAVE.lineWidth;
   context.lineCap = context.lineJoin = 'round';
   let i = 1;
@@ -140,10 +144,17 @@ function drawLine(points, now) {
     const { color } = points[i];
     context.strokeStyle = color;
     context.beginPath();
-    context.moveTo(toX(points[i - 1].cents), toY(points[i - 1].time, now));
+    let previous = at(i - 1);
+    const start = i === 1 ? previous : middle(at(i - 2), previous);
+    context.moveTo(start.x, start.y);
     for (; i < points.length && points[i].color === color; i++) {
-      context.lineTo(toX(points[i].cents), toY(points[i].time, now));
+      const point = at(i);
+      const end = middle(previous, point);
+      context.quadraticCurveTo(previous.x, previous.y, end.x, end.y);
+      previous = point;
     }
+    // Кінець лінії — сама точка поточного значення.
+    if (i === points.length) context.lineTo(previous.x, previous.y);
     context.stroke();
   }
 }
