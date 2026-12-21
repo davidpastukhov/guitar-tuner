@@ -1,0 +1,140 @@
+diff --git a/js/config.js b/js/config.js
+index 661d3d0..f0136df 100644
+--- a/js/config.js
++++ b/js/config.js
+@@ -81,6 +81,7 @@ export const SMOOTHING = {
+   tailMs: 100,
+   tailRatio: 0.8,
+   tailCents: 5,
++  tailDeepRatio: 0.25,
+ };
+ 
+ // Удар по струні: перші миті тон нестабільний, тому його не показуємо.
+diff --git a/js/tuner/pitch-tracker.js b/js/tuner/pitch-tracker.js
+index 206a8a8..cefa71f 100644
+--- a/js/tuner/pitch-tracker.js
++++ b/js/tuner/pitch-tracker.js
+@@ -30,6 +30,10 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
+   let levels = []; // гучність за останні fadeMs: { level, time }
+   let strikePeak = 0; // найгучніше від останнього удару
+   let wasSettling = false;
++  let tailLevels = []; // гучність за останні tailMs: { level, time }
++  let shownFrequency = null; // остання висота з медіани
++  let inMedian = 0; // скільки вимірів у медіані
++  let fresh = 0; // скільки з них після останнього удару
+ 
+   /** Що додалося до звуку old: енергії обертонів frequency і їхня частка відносно old. */
+   function compare(sound, old, sampleRate, frequency) {
+@@ -126,6 +130,8 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
+   function reset() {
+     noteSwitch.reset();
+     median.reset();
++    shownFrequency = null;
++    inMedian = 0;
+     lastPitchTime = -Infinity;
+   }
+ 
+@@ -150,6 +156,9 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
+       const sound = applyWindow(tail);
+       const spectrum = strings && getSpectrum(samples, sampleRate, match.maxHz);
+       const level = rms(tail);
++      tailLevels = tailLevels.filter((item) => time - item.time <= SMOOTHING.tailMs);
++      tailLevels.push({ level, time });
++      const isDeepFall = level < SMOOTHING.tailDeepRatio * Math.max(...tailLevels.map((item) => item.level));
+ 
+       recent = recent.filter((item) => time - item.time <= ATTACK.lookbackMs);
+       const isAudible = measured !== null || level >= PITCH.minRms;
+@@ -165,6 +174,7 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
+         if (recent.length && !isSameStrike) before = recent.reduce((a, b) => (b.level < a.level ? b : a));
+         recent = [];
+         noteSwitch.strike();
++        fresh = 0;
+       } else {
+         recent.push({ sound, spectrum, level, time });
+       }
+@@ -193,8 +203,21 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
+       const isExact = exact && Math.abs(centsBetween(exact, note.frequency)) <= NOTE_SWITCH.jumpCents;
+       const state = noteSwitch.push(note.frequency, time, note.isStruck, isExact ? exact : null);
+       if (state === 'wait') return result;
+-      if (state === 'new') median.reset(); // виміри попередньої ноти
+-      return { ...result, frequency: median.push(note.frequency), isNewNote: state === 'new' };
++      if (state === 'new') {
++        median.reset(); // виміри попередньої ноти
++        shownFrequency = null;
++        inMedian = 0;
++      }
++      // Звук обривається (струну глушать): висота «злітає», і такі виміри зіпсували б медіану наступного щипка.
++      if (!isDeepFall || shownFrequency === null) {
++        const value = median.push(note.frequency);
++        inMedian = Math.min(SMOOTHING.medianSize, inMedian + 1);
++        fresh = Math.min(inMedian, fresh + 1);
++        // Після удару — лише коли нових вимірів більшість: інакше медіана ще каже про попередній щипок.
++        if (fresh * 2 > inMedian) shownFrequency = value;
++        else return result;
++      }
++      return { ...result, frequency: shownFrequency, isNewNote: state === 'new' };
+     },
+ 
+     /** Забути поточну ноту. */
+diff --git a/js/tuner/readout.js b/js/tuner/readout.js
+index 261085d..151a65c 100644
+--- a/js/tuner/readout.js
++++ b/js/tuner/readout.js
+@@ -17,14 +17,34 @@ export function createReadout() {
+   let notes = []; // назви нот строю
+   let targets = []; // їхні частоти, Гц
+   let locked = null; // струна, показана для поточної ноти («Авто»), або null — вибрати знову
+-  let levels = []; // гучність за останні tailMs: { level, time }
++  let levels = []; // гучність від кінця останнього удару: { level, time }
++  let ownFall = 1; // у скільки разів струна стихала сама за tailMs
++  let wasMuting = false;
++  let recentLevels = []; // гучність за останні tailMs, з ударами: { level, time }
+   let last = null; // останнє показане: { index, cents }
+ 
+-  /** Чи стихає звук швидше, ніж струна згасає сама: так буває, коли її глушать. */
+-  function isMuting(level, time) {
+-    levels = levels.filter((item) => time - item.time <= SMOOTHING.tailMs);
+-    levels.push({ level, time });
+-    return level < SMOOTHING.tailRatio * Math.max(...levels.map((item) => item.level));
++  /**
++   * Чи стихає звук швидше, ніж струна згасала сама: так буває, коли її глушать. Як вона згасає сама, видно
++   * з попередніх tailMs. Одразу після удару цього ще не знати: звук удару згасає швидко, а тихий короткий
++   * щипок згасає весь — це не глушіння. Поки глушать, власне згасання не переписуємо.
++   */
++  function isMuting(sound, time) {
++    recentLevels = recentLevels.filter((item) => time - item.time <= SMOOTHING.tailMs);
++    recentLevels.push({ level: sound.level, time });
++    const isDeep = sound.level < SMOOTHING.tailDeepRatio * Math.max(...recentLevels.map((item) => item.level));
++    if (sound.isSettling || sound.isSilent) {
++      levels = [];
++      wasMuting = false;
++      return false;
++    }
++    levels = levels.filter((item) => time - item.time <= 3 * SMOOTHING.tailMs);
++    levels.push({ level: sound.level, time });
++    const before = levels.findLast((item) => item.time <= time - SMOOTHING.tailMs)?.level;
++    const older = levels.findLast((item) => item.time <= time - 2 * SMOOTHING.tailMs)?.level;
++    if (!before || !older) return false;
++    if (!wasMuting) ownFall = Math.min(1, before / older);
++    wasMuting = sound.level < SMOOTHING.tailRatio * ownFall * before;
++    return wasMuting;
+   }
+ 
+   return {
+@@ -48,7 +68,7 @@ export function createReadout() {
+      */
+     push(samples, sampleRate, time, index = null) {
+       const sound = tracker.push(samples, sampleRate, time);
+-      const isMuted = isMuting(sound.level, time);
++      const isMuted = isMuting(sound, time);
+       if (sound.isSilent || sound.isSettling || sound.isNewNote) locked = null;
+       if (sound.isSilent) last = null;
+       if (sound.isSilent || !sound.frequency) return { sound, shown: null };
+@@ -71,6 +91,7 @@ export function createReadout() {
+       locked = null;
+       last = null;
+       levels = [];
++      wasMuting = false;
+       tracker.reset();
+       smoother.reset();
+     },
