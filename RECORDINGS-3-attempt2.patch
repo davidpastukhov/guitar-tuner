@@ -1,0 +1,104 @@
+diff --git a/js/config.js b/js/config.js
+index 661d3d0..fc71f73 100644
+--- a/js/config.js
++++ b/js/config.js
+@@ -97,7 +97,8 @@ export const ATTACK = {
+ // Інша нота: стрибок висоти більше ніж на jumpCents. Після удару по струні він підтверджується
+ // за struckMs, а без удару — за unstruckMs: так відгук інших відкритих струн не показується.
+ // Нова нота мусить бути стійкою: її точна висота за останні struckMs змінилася не більше ніж на steadyCents.
+-export const NOTE_SWITCH = { jumpCents: 100, struckMs: 60, unstruckMs: 500, steadyCents: 10 };
++// Висота в 2…maxOvertone разів вища за поточну ноту без нового удару — її обертон, а не інша нота.
++export const NOTE_SWITCH = { jumpCents: 100, struckMs: 60, unstruckMs: 500, steadyCents: 10, maxOvertone: 4 };
+ 
+ // Яка струна зазвучала: порівнюємо обертони до удару й після нього. Енергія — квадрат гучності.
+ export const HARMONICS = {
+diff --git a/js/tuner/attack.js b/js/tuner/attack.js
+index ec81b1c..d4fcd59 100644
+--- a/js/tuner/attack.js
++++ b/js/tuner/attack.js
+@@ -7,8 +7,14 @@
+ export function createAttackDetector({ ratio, lookbackMs, settleMs, minLevel = 0 }) {
+   let levels = []; // недавня гучність: { level, time }
+   let settledAt = -Infinity;
++  let hasRisen = false; // чи зростала гучність за останнє очікування
+ 
+   return {
++    /** Чи останній удар — справжнє зростання гучності, а не лише нове в спектрі (isStruck). */
++    get hasRisen() {
++      return hasRisen;
++    },
++
+     /**
+      * Повертає true, доки тон після удару ще не встановився.
+      * isStruck — удар помічено інакше: нову струну зіграно тихіше, ніж звучать інші.
+@@ -18,7 +24,12 @@ export function createAttackDetector({ ratio, lookbackMs, settleMs, minLevel = 0
+       const quietest = Math.min(...levels.map((item) => item.level));
+       levels.push({ level, time });
+       const isRise = level >= minLevel && level > quietest * ratio;
+-      if (time >= settledAt && (isStruck || isRise)) settledAt = time + settleMs;
++      if (time >= settledAt && (isStruck || isRise)) {
++        settledAt = time + settleMs;
++        hasRisen = isRise;
++      } else if (time < settledAt && isRise) {
++        hasRisen = true;
++      }
+       return time < settledAt;
+     },
+   };
+diff --git a/js/tuner/pitch-tracker.js b/js/tuner/pitch-tracker.js
+index 206a8a8..a7d58b7 100644
+--- a/js/tuner/pitch-tracker.js
++++ b/js/tuner/pitch-tracker.js
+@@ -30,6 +30,7 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
+   let levels = []; // гучність за останні fadeMs: { level, time }
+   let strikePeak = 0; // найгучніше від останнього удару
+   let wasSettling = false;
++  let isKept = false; // поточну ноту після останнього удару вже показано
+ 
+   /** Що додалося до звуку old: енергії обертонів frequency і їхня частка відносно old. */
+   function compare(sound, old, sampleRate, frequency) {
+@@ -69,6 +70,15 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
+     return Math.abs(centsBetween(matched, current)) <= NOTE_SWITCH.jumpCents ? matched : measured;
+   }
+ 
++  /** У скільки разів (2…maxOvertone) frequency вища за current, якщо вона — його обертон; інакше 1. */
++  function overtoneOf(current, frequency) {
++    if (!current || !frequency) return 1;
++    const k = Math.round(frequency / current);
++    const isMultiple = k > 1 && k <= NOTE_SWITCH.maxOvertone
++      && Math.abs(centsBetween(frequency / k, current)) <= NOTE_SWITCH.jumpCents;
++    return isMultiple ? k : 1;
++  }
++
+   /** Нота, яку видно в самому лише звуці вимірювання: { frequency, isStruck } або null. */
+   function chooseMeasured(sound, sampleRate, measured, isConfirmed) {
+     if (measured === null) return null;
+@@ -165,6 +175,7 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
+         if (recent.length && !isSameStrike) before = recent.reduce((a, b) => (b.level < a.level ? b : a));
+         recent = [];
+         noteSwitch.strike();
++        isKept = false;
+       } else {
+         recent.push({ sound, spectrum, level, time });
+       }
+@@ -187,12 +198,20 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
+       }
+       lastPitchTime = time;
+       if (isSettling) return result;
++      // Без нового удару (ноту вже показано після нього або гучність не зростала) висота, кратна поточній, — її обертон:
++      // згасаючи, струна часом звучить гучніше на другому чи третьому обертоні, ніж на основному тоні.
++      // Так вважаємо, лише коли YIN чує основний тон поточної ноти (або нижчий, кратний): у тихому шумі вершини випадкові.
++      const current = noteSwitch.frequency;
++      const k = overtoneOf(current, note.frequency);
++      const isHeard = measured !== null && (Math.abs(centsBetween(measured, current)) <= NOTE_SWITCH.jumpCents || overtoneOf(measured, current) > 1);
++      if (k > 1 && isHeard && (isConfirmed || isKept || !attack.hasRisen)) note = { frequency: note.frequency / k, isStruck: false };
+ 
+       // Точна висота тієї самої ноти (YIN, з будь-якої октави): за нею видно, чи висота вже стійка.
+       const exact = matchTo(note.frequency, measured);
+       const isExact = exact && Math.abs(centsBetween(exact, note.frequency)) <= NOTE_SWITCH.jumpCents;
+       const state = noteSwitch.push(note.frequency, time, note.isStruck, isExact ? exact : null);
+       if (state === 'wait') return result;
++      if (state === 'same') isKept = true;
+       if (state === 'new') median.reset(); // виміри попередньої ноти
+       return { ...result, frequency: median.push(note.frequency), isNewNote: state === 'new' };
+     },
