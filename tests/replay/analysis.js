@@ -109,13 +109,17 @@ export function findOnsets(samples, sampleRate) {
     if (flux[n] < flux[n - 1] || flux[n] < flux[n + 1] || flux[n] < flux[n - 2] || flux[n] < flux[n + 2]) continue;
     const around = flux.slice(Math.max(0, n - radius), n + radius);
     const threshold = 1.5 * median(around) + 0.08 * strong;
-    if (flux[n] < threshold) continue;
+    if (flux[n] < 0.08 * strong) continue;
     const after = Math.max(...level.slice(n, n + 8));
     if (after < floor * LABEL.minAboveFloor) continue;
     const previous = found.at(-1);
     const time = refineOnset(samples, sampleRate, (n + 1) * hop - size / 2);
+    const isPluck = attackAt(samples, sampleRate, time, floor) >= LABEL.minAttack;
+    // Серед частих щипків звичайна зміна спектра велика, і повторний щипок із неї не виділяється: його видно з гучності.
+    if (flux[n] < threshold && !isPluck) continue;
     if (previous && time - previous.time < LABEL.minGapSeconds) {
-      if (after > previous.level) Object.assign(previous, { level: after });
+      // Палець торкнувся струни, що звучить, і одразу щипнув: удар — це щипок, а не дотик.
+      if (after > previous.level) Object.assign(previous, isPluck ? { time, level: after } : { level: after });
       continue;
     }
     found.push({ time, level: after, flux: flux[n] });
@@ -124,10 +128,15 @@ export function findOnsets(samples, sampleRate) {
     const at = onset.time * sampleRate;
     const before = rmsOf(samples, at - 0.12 * sampleRate, at - 0.01 * sampleRate);
     onset.rise = rmsOf(samples, at + 0.03 * sampleRate, at + 0.2 * sampleRate) / Math.max(before, floor);
-    onset.attack = attackOf(samples, sampleRate, at)
-      / Math.max(rmsOf(samples, at - 0.04 * sampleRate, at - 0.005 * sampleRate), floor);
+    onset.attack = attackAt(samples, sampleRate, onset.time, floor);
   }
   return { onsets: found, floor, level, hopSeconds: hop / sampleRate };
+}
+
+/** У скільки разів гучність одразу після time більша, ніж перед ним. */
+function attackAt(samples, sampleRate, time, floor) {
+  const at = time * sampleRate;
+  return attackOf(samples, sampleRate, at) / Math.max(rmsOf(samples, at - 0.04 * sampleRate, at - 0.005 * sampleRate), floor);
 }
 
 // Найбільша гучність за 5 мс у перші 30 мс після удару.
