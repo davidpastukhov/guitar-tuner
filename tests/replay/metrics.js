@@ -11,6 +11,9 @@ export const RULES = {
   steadyTo: 1.6,
   minSteadyFrames: 20,
   loudSeconds: 0.5, // сильний удар: перші пів секунди
+  // Старт у червоному — лише після очікування тюнера після удару (ATTACK.settleMs, 120 мс) і ще двох кадрів:
+  // доти на екрані ще попередній звук (на частих щипках чи кілку він і справді міг бути в червоному).
+  redFromSeconds: 0.15,
   inTuneCents: 5, // струна в строї
   redCents: 15, // далі — червоне (SPEC, п. 6)
   redHeldSeconds: 0.3, // стільки поспіль у червоному, коли струна в строї, — «застигло в червоному»
@@ -251,7 +254,9 @@ export function measureFile(frames, { take, notes, targets, frameHz }, { strikes
 
 /**
  * Червоне, коли струна в строї, і плавність показу відносно справжньої висоти (strike.track) для одного удару.
- * - Старт у червоному: найбільші показані центи в перші RULES.loudSeconds, якщо струна в строї (будь-якої сили удару).
+ * - Старт у червоному: найбільші показані центи від RULES.redFromSeconds до RULES.loudSeconds після удару, якщо струна
+ *   в строї (будь-якої сили удару), — лише в кадрах, де справжня висота в цю мить теж у строї. Удар, висота якого відома лише з однієї точки розмітки (own, короткий щипок), не
+ *   рахується: одна точка може розходитися з висотою звуку на 10–30 центів, і «в строї» — ненадійно.
  * - Застигло в червоному: та струна показана в червоному RULES.redHeldSeconds поспіль, хоча справжня висота в строї.
  * - Застигання: показ не змінюється RULES.freezeSeconds і довше, а справжня висота зсунулась на RULES.freezeCents.
  * - Стрибок: показ за кадр змінився на RULES.jumpCents більше, ніж справжня висота (після RULES.settleSeconds від удару).
@@ -259,11 +264,14 @@ export function measureFile(frames, { take, notes, targets, frameHz }, { strikes
  */
 function measureRedAndSmooth(m, frames, strike, note, target, frameHz) {
   const { index, cents, time } = frames;
-  const first = frameAt(frames, strike.time);
-  if (Math.abs(strike.cents) <= RULES.inTuneCents) {
+  const isOnePoint = strike.own && strike.track.length < 2;
+  if (Math.abs(strike.cents) <= RULES.inTuneCents && !isOnePoint) {
     let jump = 0;
-    for (let n = first; n < time.length && time[n] < Math.min(strike.end, strike.time + RULES.loudSeconds); n++) {
-      if (index[n] === strike.string) jump = Math.max(jump, Math.abs(cents[n]));
+    const to = Math.min(strike.end, strike.time + RULES.loudSeconds);
+    for (let n = frameAt(frames, strike.time + RULES.redFromSeconds); n < time.length && time[n] < to; n++) {
+      // Лише поки справжня висота в цю мить теж у строї: кілок чи щипок, що «пливе» вгору, — червоне по праву.
+      const truth = centsOf(truthAt(strike, time[n]), target);
+      if (index[n] === strike.string && Math.abs(truth) <= RULES.inTuneCents) jump = Math.max(jump, Math.abs(cents[n]));
     }
     m.red.push({ time: strike.time, jump });
     if (jump > RULES.redCents) m.problems.push({ time: strike.time, text: `старт у червоному: ${note} до ${jump.toFixed(1)} цента` });
