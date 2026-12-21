@@ -697,6 +697,48 @@
       }
     }
     {
+      // Новий щипок і глушіння крізь увесь ланцюжок показу. Струна: { from, to, level, cents(t) } — t від щипка, с;
+      // to — її глушать (стихає за 50 мс).
+      const rate = 48000;
+      const notes = INSTRUMENTS[0].tunings[0].notes;
+      const targets = notes.map((note) => noteFrequency(note, 440));
+      const showPlucks = (seconds, plucks) => {
+        const samples = new Float32Array(seconds * rate);
+        for (const { note, from, to, level, cents = () => 0, isRinging = false } of plucks) {
+          let phase = 0;
+          for (let i = Math.round(from * rate); i < samples.length; i++) {
+            const t = i / rate - from;
+            phase += 2 * Math.PI * noteFrequency(note, 440) * 2 ** (cents(t) / 1200) / rate;
+            const envelope = (isRinging ? 1 : Math.min(1, t / 0.01)) * Math.exp(-t / 2) * Math.min(1, Math.exp((to - from - t) / 0.02));
+            samples[i] += level * envelope * [1, 0.6, 0.4, 0.2].reduce((sum, h, k) => sum + h * Math.sin(phase * (k + 1)), 0);
+          }
+        }
+        const readout = createReadout();
+        readout.setStrings(notes, targets, true);
+        const frames = [];
+        for (let end = SIZE; end <= samples.length; end += 800) {
+          const { shown } = readout.push(samples.subarray(end - SIZE, end), rate, end / rate * 1000);
+          if (shown) frames.push({ time: end / rate, note: notes[shown.index], cents: shown.cents });
+        }
+        return frames;
+      };
+      const first = { note: 'A2', from: 0.2, to: 1, level: 0.1 };
+      const tuned = showPlucks(1.6, [{ ...first, cents: () => -40 }, { ...first, from: 1.1, to: 9, cents: () => -5 }])
+        .find(({ time }) => time > 1.12);
+      report('Новий щипок на кілку: нова висота одразу, а не повзе', tuned && Math.abs(tuned.cents + 5) < 3,
+        tuned ? `${tuned.cents.toFixed(1)} замість −5 за ${Math.round((tuned.time - 1.1) * 1000)} мс` : 'нічого не показано');
+      const hard = showPlucks(1.6, [first, { ...first, from: 1.1, to: 9, level: 0.25, cents: (t) => 30 * Math.exp(-t / 1.5) }])
+        .find(({ time }) => time > 1.12);
+      report('Сильний щипок: на високий початок, що спадає, показ не стрибає', hard && hard.cents > 0 && hard.cents < 10,
+        hard ? `${hard.cents.toFixed(1)} цента` : 'нічого не показано');
+      const muted = showPlucks(2.4, [
+        { note: 'D3', from: 0.2, to: 1.5, level: 0.15, cents: (t) => (t > 1.2 ? 200 : 0) },
+        { note: 'A2', from: 0.2, to: 1.9, level: 0.012, isRinging: true },
+      ]).filter(({ time }) => time > 1.3);
+      report('Струну заглушили: відгук іншої не показується', muted.length > 0 && muted.every(({ note }) => note === 'D3'),
+        [...new Set(muted.map(({ note }) => note))].join(', '));
+    }
+    {
       const { wrong, missed, latency, cents } = checkPlain(createPitchTracker, INSTRUMENTS);
       const p95 = (values) => values[Math.floor(values.length * 0.95)];
       report('Звичайні щипки: усі струни впізнано', wrong === 0 && missed === 0, `хибних ${wrong}, пропущено ${missed}`);

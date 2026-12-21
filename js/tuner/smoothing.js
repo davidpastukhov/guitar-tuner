@@ -47,6 +47,17 @@ export function createCentsSmoother({ slowMs, fastMs, fastCents, jumpCents, maxS
       return smoothed;
     },
 
+    /** Показане значення тієї самої ноти, центи, або null. */
+    getShown(note) {
+      return last?.note === note ? last.cents : null;
+    },
+
+    /** Стати на cents одразу: далі рух починається звідти. */
+    land(note, cents, time) {
+      last = { note, cents, time: time - FRAME_MS, step: last?.step ?? FRAME_MS };
+      measured = [];
+    },
+
     reset() {
       last = null;
       measured = [];

@@ -7,6 +7,9 @@
 // і найближчою вона ставала лише на ці кадри. Струну вибираємо знову після удару або коли зазвучала інша нота.
 // Повторний щипок тієї самої ноти (кілок) — не інша нота: струну міняємо, лише коли інша ближча на
 // TUNING.lockMarginCents, бо висота посередині між двома струнами інакше «перестрибує» від щипка до щипка.
+//
+// Новий щипок: стрілка стає на нову висоту одразу, а не повзе від попередньої (на кілку між щипками вона могла
+// змінитися на десятки центів, і доти показ казав би неправду).
 
 import { SMOOTHING, TUNING } from '../config.js';
 import { centsBetween, nearestIndex } from './notes.js';
@@ -24,6 +27,7 @@ export function createReadout() {
   let ownFall = 1; // у скільки разів струна стихала сама за tailMs
   let wasMuting = false;
   let last = null; // останнє показане: { index, cents }
+  let isAfterStrike = false; // після удару ще нічого не показано
 
   /**
    * Чи стихає звук швидше, ніж струна згасала сама: так буває, коли її глушать. Як вона згасає сама, видно
@@ -44,6 +48,18 @@ export function createReadout() {
     if (!wasMuting) ownFall = Math.min(1, before / older);
     wasMuting = sound.level < SMOOTHING.tailRatio * ownFall * before;
     return wasMuting;
+  }
+
+  /**
+   * Чи стати на висоту нового щипка (cents) одразу. Лише коли виміри вже сходяться. Угору — лише коли висота не
+   * спадає: сильно вдарена струна спершу звучить вище, ніж настроєна, і за цим початком не женемося.
+   */
+  function canLand({ isPluck, fresh }, note, cents) {
+    const shown = smoother.getShown(note);
+    if (!isPluck || fresh.length < 3 || shown === null) return false;
+    if (Math.abs(cents - shown) <= SMOOTHING.landCents) return false;
+    if (centsBetween(Math.max(...fresh), Math.min(...fresh)) > SMOOTHING.landSteadyCents) return false;
+    return cents < shown || centsBetween(fresh[0], fresh.at(-1)) <= SMOOTHING.landFallCents;
   }
 
   /** Гучність відносно найбільшої за останні tailMs, 0…1: що швидше стихає звук, то менша. */
@@ -75,6 +91,7 @@ export function createReadout() {
     push(samples, sampleRate, time, index = null) {
       const sound = tracker.push(samples, sampleRate, time);
       const isMuted = isMuting(sound, time);
+      if (sound.isSettling || sound.isSilent) isAfterStrike = true;
       if (sound.isSettling) beforeStrike = locked ?? beforeStrike;
       if (sound.isSilent || sound.isNewNote) beforeStrike = null;
       if (sound.isSilent || sound.isSettling || sound.isNewNote) locked = null;
@@ -95,6 +112,8 @@ export function createReadout() {
       // Хвіст: поки струну глушать, її висота ненадійна — лишаємо показане.
       const isSame = last?.index === shownIndex && !sound.isNewNote;
       if (isMuted && isSame && Math.abs(raw - last.cents) > SMOOTHING.tailCents) return { sound, shown: null };
+      if (isAfterStrike && canLand(sound, notes[shownIndex], raw)) smoother.land(notes[shownIndex], raw, time);
+      isAfterStrike = false;
       const cents = smoother.push(notes[shownIndex], raw, time, getLoudness(sound.level, time));
       last = { index: shownIndex, cents };
       // Щоб Гц і центи збігалися.
@@ -109,6 +128,7 @@ export function createReadout() {
       levels = [];
       wasMuting = false;
       ownFall = 1;
+      isAfterStrike = false;
       tracker.reset();
       smoother.reset();
     },
