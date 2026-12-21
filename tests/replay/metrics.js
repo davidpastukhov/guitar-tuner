@@ -22,7 +22,7 @@ export const RULES = {
   movingCentsPerSecond: 10, // справжня висота змінюється хоч так швидко — крутять кілок (або звук пливе, згасаючи)
   freezeSeconds: 0.25, // показ не змінюється стільки,
   freezeCents: 5, // а справжня висота за цей час зсунулась хоч на стільки — застигання
-  jumpCents: 5, // показ за один кадр змінився на стільки більше, ніж справжня висота, — стрибок
+  jumpCents: 5, // показ за один кадр зсунувся хоч на стільки й на стільки більше, ніж справжня висота, — стрибок
 };
 
 /** Цілі з docs/tuner-recordings.md. value(m) — число з підсумку; ok(m) — чи досягнуто. */
@@ -259,7 +259,7 @@ export function measureFile(frames, { take, notes, targets, frameHz }, { strikes
  *   рахується: одна точка може розходитися з висотою звуку на 10–30 центів, і «в строї» — ненадійно.
  * - Застигло в червоному: та струна показана в червоному RULES.redHeldSeconds поспіль, хоча справжня висота в строї.
  * - Застигання: показ не змінюється RULES.freezeSeconds і довше, а справжня висота зсунулась на RULES.freezeCents.
- * - Стрибок: показ за кадр змінився на RULES.jumpCents більше, ніж справжня висота (після RULES.settleSeconds від удару).
+ * - Стрибок: показ за кадр зсунувся на RULES.jumpCents і на стільки ж більше, ніж справжня висота (після RULES.settleSeconds від удару).
  * - Відхилення: |показ − справжня|, поки справжня висота змінюється (кілок, згасання).
  */
 function measureRedAndSmooth(m, frames, strike, note, target, frameHz) {
@@ -319,7 +319,10 @@ function measureRedAndSmooth(m, frames, strike, note, target, frameHz) {
       m.smooth.errors.push(Math.abs(cents[n] - truth));
     }
     if (previous) {
-      if (Math.abs(cents[n] - previous.shown - (truth - previous.truth)) >= RULES.jumpCents) jumps++;
+      // Стрибок — ривок самого показу. Показ, що стоїть чи повзе, коли висота змінюється швидко (кілок), — це
+      // відставання: його рахують застигання й відхилення, а не стрибки.
+      const shift = cents[n] - previous.shown;
+      if (Math.abs(shift) >= RULES.jumpCents && Math.abs(shift - (truth - previous.truth)) >= RULES.jumpCents) jumps++;
       if (cents[n] === previous.shown) {
         freeze ??= { from: t - dt, truth: previous.truth, length: dt };
         freeze.length += dt;

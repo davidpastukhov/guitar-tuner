@@ -21,6 +21,9 @@ export const LABEL = {
   nearCents: 150, // висота, ближча до струни строю, переважає кратну
   trackSeconds: 0.3, // вікно для точної висоти
   trackHopSeconds: 0.1,
+  // Точка висоти — лише поки посередині вікна звук гучніший за таку частку найгучнішої точки удару (−34 дБ).
+  // Провали биття двох близьких тонів — до 1/7, глушіння — 1/100 і тихіше.
+  fadeShare: 0.02,
   steadyFrom: 0.6, // усталена висота — за цей відрізок після удару, с
   steadyTo: 1.6,
   stableCents: 4, // висота на усталеному відрізку змінюється не більше — звук стійкий
@@ -163,18 +166,38 @@ function refineOnset(samples, sampleRate, around) {
 function trackPitch(samples, sampleRate, start, until, hz, floor) {
   const points = [];
   const length = LABEL.trackSeconds * sampleRate;
+  const middle = LABEL.trackHopSeconds * sampleRate;
+  let loudest = 0;
   for (let t = start; t + LABEL.trackSeconds <= until; t += LABEL.trackHopSeconds) {
     const from = t * sampleRate;
     const rms = rmsOf(samples, from, from + length);
     // Звук згас до рівня тиші.
     if (rms < floor * 1.5) break;
+    // Струну заглушили: посередині вікна (там, де точка) звуку вже майже немає, хоча довге вікно ще захоплює
+    // його кінець, — далі «висота» блукала б по шуму.
+    const centre = rmsOf(samples, from + (length - middle) / 2, from + (length + middle) / 2);
+    loudest = Math.max(loudest, centre);
+    if (centre < loudest * LABEL.fadeShare) break;
     const spectrum = powerSpectrum(samples, sampleRate, from, from + length, { pad: 4, maxHz: 8 * hz + 100 });
     const next = refineFundamental(spectrum, hz, { toleranceCents: 35 });
     if (!next) break;
     hz = next;
     points.push({ time: t + LABEL.trackSeconds / 2, hz });
   }
-  return points;
+  return smoothTrack(points);
+}
+
+/**
+ * Медіана трьох сусідніх точок висоти. Окремі вікна дають викид на 20–60 центів: биття з іншою струною, що звучить
+ * поруч (у провалі биття вершина з'їжджає на інший тон), або повторний щипок посеред вікна. Кілок так не крутять,
+ * а монотонний рух кілком медіана трьох точок не змінює. Крайні точки — як є.
+ */
+function smoothTrack(points) {
+  return points.map((point, i) => {
+    if (i === 0 || i === points.length - 1) return point;
+    const hz = [points[i - 1].hz, point.hz, points[i + 1].hz].sort((a, b) => a - b)[1];
+    return { time: point.time, hz };
+  });
 }
 
 /**
