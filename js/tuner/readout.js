@@ -17,14 +17,30 @@ export function createReadout() {
   let notes = []; // назви нот строю
   let targets = []; // їхні частоти, Гц
   let locked = null; // струна, показана для поточної ноти («Авто»), або null — вибрати знову
-  let levels = []; // гучність за останні tailMs: { level, time }
+  let levels = []; // гучність від кінця останнього удару: { level, time }
+  let ownFall = 1; // у скільки разів струна стихала сама за tailMs
+  let wasMuting = false;
   let last = null; // останнє показане: { index, cents }
 
-  /** Чи стихає звук швидше, ніж струна згасає сама: так буває, коли її глушать. */
-  function isMuting(level, time) {
-    levels = levels.filter((item) => time - item.time <= SMOOTHING.tailMs);
-    levels.push({ level, time });
-    return level < SMOOTHING.tailRatio * Math.max(...levels.map((item) => item.level));
+  /**
+   * Чи стихає звук швидше, ніж струна згасала сама: так буває, коли її глушать. Як вона згасає сама, видно
+   * з попередніх tailMs. Одразу після удару цього ще не знати: звук удару згасає швидко, а тихий короткий
+   * щипок згасає весь — це не глушіння. Поки глушать, власне згасання не переписуємо.
+   */
+  function isMuting(sound, time) {
+    if (sound.isSettling || sound.isSilent) {
+      levels = [];
+      wasMuting = false;
+      return false;
+    }
+    levels = levels.filter((item) => time - item.time <= 3 * SMOOTHING.tailMs);
+    levels.push({ level: sound.level, time });
+    const before = levels.findLast((item) => item.time <= time - SMOOTHING.tailMs)?.level;
+    const older = levels.findLast((item) => item.time <= time - 2 * SMOOTHING.tailMs)?.level;
+    if (!before || !older) return false;
+    if (!wasMuting) ownFall = Math.min(1, before / older);
+    wasMuting = sound.level < SMOOTHING.tailRatio * ownFall * before;
+    return wasMuting;
   }
 
   return {
@@ -48,7 +64,7 @@ export function createReadout() {
      */
     push(samples, sampleRate, time, index = null) {
       const sound = tracker.push(samples, sampleRate, time);
-      const isMuted = isMuting(sound.level, time);
+      const isMuted = isMuting(sound, time);
       if (sound.isSilent || sound.isSettling || sound.isNewNote) locked = null;
       if (sound.isSilent) last = null;
       if (sound.isSilent || !sound.frequency) return { sound, shown: null };
@@ -71,6 +87,8 @@ export function createReadout() {
       locked = null;
       last = null;
       levels = [];
+      wasMuting = false;
+      ownFall = 1;
       tracker.reset();
       smoother.reset();
     },

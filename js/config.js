@@ -81,6 +81,7 @@ export const SMOOTHING = {
   tailMs: 100,
   tailRatio: 0.8,
   tailCents: 5,
+  tailDeepRatio: 0.25,
 };
 
 // Удар по струні: перші миті тон нестабільний, тому його не показуємо.
@@ -97,7 +98,8 @@ export const ATTACK = {
 // Інша нота: стрибок висоти більше ніж на jumpCents. Після удару по струні він підтверджується
 // за struckMs, а без удару — за unstruckMs: так відгук інших відкритих струн не показується.
 // Нова нота мусить бути стійкою: її точна висота за останні struckMs змінилася не більше ніж на steadyCents.
-export const NOTE_SWITCH = { jumpCents: 100, struckMs: 60, unstruckMs: 500, steadyCents: 10 };
+// Висота в 2…maxOvertone разів вища за поточну ноту без нового удару — її обертон, а не інша нота.
+export const NOTE_SWITCH = { jumpCents: 100, struckMs: 60, unstruckMs: 500, steadyCents: 10, maxOvertone: 4 };
 
 // Яка струна зазвучала: порівнюємо обертони до удару й після нього. Енергія — квадрат гучності.
 export const HARMONICS = {
