@@ -172,7 +172,10 @@ export function measureFile(frames, { take, notes, targets, frameHz }, { strikes
       m.missed++;
       m.problems.push({ time: strike.time, text: `${notes[strike.string]} не показано` });
     }
-    else m.latencies.push(latency);
+    else {
+      m.latencies.push(latency);
+      if (latency > 0.3) m.problems.push({ time: strike.time, text: `${notes[strike.string]} показано лише за ${latency.toFixed(2)} с` });
+    }
 
     // Стійкий звук: розкид показаних центів і похибка відносно справжньої висоти.
     const steady = [];
