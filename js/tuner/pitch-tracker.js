@@ -141,7 +141,8 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
      * Викликати щокадру. Результат: frequency — висота для показу або null, якщо показ не змінюється;
      * measured — висота без перевірок або null; isSettling — тон після удару ще не встановився;
      * isSilent — давно нічого не чути; level — гучність (RMS); growth — наскільки measured гучніша, ніж до
-     * останнього удару (частка енергії): близько 0 — струна лише догукує, null — ще не відомо.
+     * останнього удару (частка енергії): близько 0 — струна лише догукує, null — ще не відомо;
+     * isNewNote — frequency належить іншій ноті, ніж попередня показана (а не тій самій, що лише змінює висоту).
      */
     push(samples, sampleRate, time) {
       const measured = detect(samples, sampleRate, PITCH)?.frequency ?? null;
@@ -170,7 +171,7 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
 
       const growth = measured === null || isSettling
         ? null : compare(sound, before?.sound, sampleRate, measured).growth;
-      const result = { frequency: null, measured, isSettling, isSilent: false, level, growth };
+      const result = { frequency: null, measured, isSettling, isSilent: false, level, growth, isNewNote: false };
       const isConfirmed = noteSwitch.isConfirmed(time);
       let note = null;
       if (!isSettling) {
@@ -190,7 +191,7 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
       const state = noteSwitch.push(note.frequency, time, note.isStruck);
       if (state === 'wait') return result;
       if (state === 'new') median.reset(); // виміри попередньої ноти
-      return { ...result, frequency: median.push(note.frequency) };
+      return { ...result, frequency: median.push(note.frequency), isNewNote: state === 'new' };
     },
 
     /** Забути поточну ноту. */
