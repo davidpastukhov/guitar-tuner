@@ -1,16 +1,25 @@
 // Чи справді зіграно іншу ноту. Чиста логіка без DOM.
 //
 // Стрибок висоти приймаємо швидко тільки після нового удару, а без нього — коли нова висота
-// тримається довго: це може бути відгук інших відкритих струн.
+// тримається довго: це може бути відгук інших відкритих струн. І так, і так нова висота має бути
+// стійкою: за останні struckMs її точне значення змінилося не більше ніж на steadyCents. Висота струни
+// встоюється відразу після удару, а голос повзе весь час.
 
 import { centsBetween } from './notes.js';
 
-export function createNoteSwitch({ jumpCents, struckMs, unstruckMs }) {
+export function createNoteSwitch({ jumpCents, struckMs, unstruckMs, steadyCents = Infinity }) {
   // Прийнята висота: { frequency, since }. since — відколи після удару її чути без перерв, або null.
   let current = null;
-  let candidate = null; // інша висота, що чекає підтвердження: { frequency, since }
+  // Інша висота, що чекає підтвердження: { frequency, since, exact: [{ hz, time }] }.
+  let candidate = null;
 
   const isNear = (frequency, other) => Math.abs(centsBetween(frequency, other.frequency)) <= jumpCents;
+
+  /** Чи стійка точна висота: менше двох значень — не видно, тож не заважаємо. */
+  const isSteady = (exact) => {
+    const values = exact.map(({ hz }) => hz);
+    return values.length < 2 || centsBetween(Math.max(...values), Math.min(...values)) <= steadyCents;
+  };
 
   /** Чи чути прийняту ноту після останнього удару так довго, що вдарили саме її. */
   const isConfirmed = (time) => Boolean(current?.since != null && time - current.since >= struckMs);
@@ -31,9 +40,10 @@ export function createNoteSwitch({ jumpCents, struckMs, unstruckMs }) {
 
     /**
      * Повертає 'same' — та сама нота, 'new' — інша, 'wait' — ще не підтверджено.
-     * isStruck — чи може це бути струна, по якій щойно вдарили.
+     * isStruck — чи може це бути струна, по якій щойно вдарили. exactHz — точна висота тієї самої ноти, Гц
+     * (YIN), або null: за нею перевіряємо, чи висота стійка. Вершини спектра для цього надто неточні.
      */
-    push(frequency, time, isStruck = true) {
+    push(frequency, time, isStruck = true, exactHz = null) {
       // Плавна зміна — це кілок, а не інша струна, хоч би як далеко вона зайшла.
       if (current && isNear(frequency, current)) {
         current = { frequency, since: current.since ?? time };
@@ -42,10 +52,12 @@ export function createNoteSwitch({ jumpCents, struckMs, unstruckMs }) {
       }
       if (current && !isConfirmed(time)) current.since = null; // почуто лише мить
       if (candidate && isNear(frequency, candidate)) candidate.frequency = frequency;
-      else candidate = { frequency, since: time };
+      else candidate = { frequency, since: time, exact: [] };
+      candidate.exact = candidate.exact.filter((item) => time - item.time <= struckMs);
+      if (exactHz) candidate.exact.push({ hz: exactHz, time });
       const waitMs = isStruck && !isConfirmed(candidate.since) ? struckMs : unstruckMs;
-      if (time - candidate.since < waitMs) return 'wait';
-      current = candidate;
+      if (time - candidate.since < waitMs || !isSteady(candidate.exact)) return 'wait';
+      current = { frequency: candidate.frequency, since: candidate.since };
       candidate = null;
       return 'new';
     },

@@ -20,7 +20,7 @@ const sum = (values) => values.reduce((total, value) => total + value, 0);
 
 /** detect — заміна detectPitch, harmonics — параметрів HARMONICS: лише для тестів. */
 export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS, match = STRING_MATCH } = {}) {
-  const attack = createAttackDetector(ATTACK);
+  const attack = createAttackDetector({ ...ATTACK, minLevel: PITCH.minRms });
   const noteSwitch = createNoteSwitch(NOTE_SWITCH);
   const median = createMedianFilter(SMOOTHING.medianSize);
   let strings = null; // частоти струн строю, Гц, або null
@@ -188,7 +188,10 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
       lastPitchTime = time;
       if (isSettling) return result;
 
-      const state = noteSwitch.push(note.frequency, time, note.isStruck);
+      // Точна висота тієї самої ноти (YIN, з будь-якої октави): за нею видно, чи висота вже стійка.
+      const exact = matchTo(note.frequency, measured);
+      const isExact = exact && Math.abs(centsBetween(exact, note.frequency)) <= NOTE_SWITCH.jumpCents;
+      const state = noteSwitch.push(note.frequency, time, note.isStruck, isExact ? exact : null);
       if (state === 'wait') return result;
       if (state === 'new') median.reset(); // виміри попередньої ноти
       return { ...result, frequency: median.push(note.frequency), isNewNote: state === 'new' };

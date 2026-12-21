@@ -91,7 +91,8 @@ export const ATTACK = {
 
 // Інша нота: стрибок висоти більше ніж на jumpCents. Після удару по струні він підтверджується
 // за struckMs, а без удару — за unstruckMs: так відгук інших відкритих струн не показується.
-export const NOTE_SWITCH = { jumpCents: 100, struckMs: 60, unstruckMs: 500 };
+// Нова нота мусить бути стійкою: її точна висота за останні struckMs змінилася не більше ніж на steadyCents.
+export const NOTE_SWITCH = { jumpCents: 100, struckMs: 60, unstruckMs: 500, steadyCents: 10 };
 
 // Яка струна зазвучала: порівнюємо обертони до удару й після нього. Енергія — квадрат гучності.
 export const HARMONICS = {
