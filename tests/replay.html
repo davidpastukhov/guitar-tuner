@@ -82,6 +82,11 @@
         spreadMedian: at(m.spreads, 0.5), spreadP90: at(m.spreads, 0.9), errorMedian: at(m.errors, 0.5),
         loudRed: m.loud.filter(({ jump }) => jump > 15).length, loudCount: m.loud.length,
         loudMax: m.loud.length ? Math.max(...m.loud.map(({ jump }) => jump)) : null,
+        redStarts: m.red.filter(({ jump }) => jump > 15).length, redCount: m.red.length,
+        redMax: m.red.length ? Math.max(...m.red.map(({ jump }) => jump)) : null,
+        redHeldEpisodes: m.redHeld.episodes, redHeldSeconds: m.redHeld.seconds,
+        smoothSeconds: m.smooth.seconds, freezes: m.smooth.freezes, freezeSeconds: m.smooth.freezeSeconds, jumps: m.smooth.jumps,
+        smoothErrorMedian: at(m.smooth.errors, 0.5), smoothErrorP90: at(m.smooth.errors, 0.9),
         noiseEpisodes: m.noise.episodes, noiseSeconds: m.noise.seconds, noiseBySegment: m.noise.bySegment,
         targets: Object.fromEntries(TARGETS.filter(({ info }) => !info).map((target) => [target.id, target.ok(m)])),
       };

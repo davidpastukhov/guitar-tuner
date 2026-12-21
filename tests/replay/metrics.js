@@ -13,6 +13,13 @@ export const RULES = {
   loudSeconds: 0.5, // сильний удар: перші пів секунди
   inTuneCents: 5, // струна в строї
   redCents: 15, // далі — червоне (SPEC, п. 6)
+  redHeldSeconds: 0.3, // стільки поспіль у червоному, коли струна в строї, — «застигло в червоному»
+  // Плавність: після удару (settleSeconds) показані центи мають іти за справжньою висотою.
+  settleSeconds: 0.3,
+  movingCentsPerSecond: 10, // справжня висота змінюється хоч так швидко — крутять кілок (або звук пливе, згасаючи)
+  freezeSeconds: 0.25, // показ не змінюється стільки,
+  freezeCents: 5, // а справжня висота за цей час зсунулась хоч на стільки — застигання
+  jumpCents: 5, // показ за один кадр змінився на стільки більше, ніж справжня висота, — стрибок
 };
 
 /** Цілі з docs/tuner-recordings.md. value(m) — число з підсумку; ok(m) — чи досягнуто. */
@@ -37,6 +44,18 @@ export const TARGETS = [
     text: (m) => (m.loud.length
       ? `${m.loud.filter(({ jump }) => jump > RULES.redCents).length} з ${m.loud.length}, найбільше ${fix(Math.max(...m.loud.map(({ jump }) => jump)))} цента`
       : 'немає сильних ударів у строї') },
+  { id: 'red', name: 'Червоне, коли струна в строї (усі удари)', goal: 'старт у червоному 0, застигань у червоному 0',
+    ok: (m) => m.red.length > 0 && redStarts(m) === 0 && m.redHeld.episodes === 0,
+    text: (m) => (m.red.length
+      ? `старт у червоному: ${redStarts(m)} з ${m.red.length}, найбільше ${fix(Math.max(...m.red.map(({ jump }) => jump)))} цента; `
+        + `застигло в червоному: ${m.redHeld.episodes} раз, ${fix(m.redHeld.seconds)} с`
+      : 'немає ударів струни в строї') },
+  { id: 'smooth', name: 'Плавність, коли висота змінюється (кілок, згасання)', goal: 'застигань 0, стрибків 0',
+    ok: (m) => m.smooth.seconds > 0 && m.smooth.freezes === 0 && m.smooth.jumps === 0,
+    text: (m) => (m.smooth.seconds
+      ? `застигань ${m.smooth.freezes} (${fix(m.smooth.freezeSeconds)} с), стрибків ${m.smooth.jumps} на ${fix(m.smooth.seconds)} с; `
+        + `відхилення від справжньої висоти — медіана ${fix(median(m.smooth.errors))}, 90 % — ${fix(percentile(m.smooth.errors, 0.9))}`
+      : 'висота ніде не змінювалась') },
   { id: 'noise', name: 'Нота на шумах (запис 3)', goal: 'ніколи',
     ok: (m) => m.noise.checked > 0 && m.noise.episodes === 0,
     text: (m) => (m.noise.checked
@@ -47,6 +66,7 @@ export const TARGETS = [
     ok: () => true, text: (m) => (m.errors.length ? `медіана ${fix(median(m.errors))}, 90 % — ${fix(percentile(m.errors, 0.9))}` : '—') },
 ];
 
+const redStarts = (m) => m.red.filter(({ jump }) => jump > RULES.redCents).length;
 const pct = (part, total) => (total ? `${(100 * part / total).toFixed(1)} %` : '0 %');
 const sec = (value) => `${value.toFixed(2).replace('.', ',')} с`;
 const fix = (value) => value.toFixed(2).replace('.', ',');
@@ -59,6 +79,8 @@ export function emptyMeasure() {
   return {
     counted: 0, wrongStrikes: 0, wrongFrames: 0, shownFrames: 0, wrongAs: {}, extraSwitches: [], latencies: [], missed: 0,
     spreads: [], errors: [], loud: [], noise: { checked: 0, seconds: 0, episodes: 0, bySegment: {} }, problems: [],
+    red: [], redHeld: { episodes: 0, seconds: 0 },
+    smooth: { seconds: 0, freezes: 0, freezeSeconds: 0, jumps: 0, errors: [] },
   };
 }
 
@@ -75,6 +97,11 @@ export function addMeasure(a, b) {
   a.spreads.push(...b.spreads);
   a.errors.push(...b.errors);
   a.loud.push(...b.loud);
+  a.red.push(...b.red);
+  a.redHeld.episodes += b.redHeld.episodes;
+  a.redHeld.seconds += b.redHeld.seconds;
+  for (const key of ['seconds', 'freezes', 'freezeSeconds', 'jumps']) a.smooth[key] += b.smooth[key];
+  a.smooth.errors.push(...b.smooth.errors);
   a.problems.push(...(b.problems ?? []));
   a.noise.checked += b.noise.checked;
   a.noise.seconds += b.noise.seconds;
@@ -200,6 +227,7 @@ export function measureFile(frames, { take, notes, targets, frameHz }, { strikes
       m.loud.push({ time: strike.time, jump });
       if (jump > RULES.redCents) m.problems.push({ time: strike.time, text: `сильний удар: ${notes[strike.string]} до ${jump.toFixed(1)} цента` });
     }
+    measureRedAndSmooth(m, frames, strike, notes[strike.string], targets[strike.string], frameHz);
   }
 
   // Зміна показаної ноти без свіжого удару.
@@ -219,6 +247,86 @@ export function measureFile(frames, { take, notes, targets, frameHz }, { strikes
     lastShown = index[n];
   }
   return m;
+}
+
+/**
+ * Червоне, коли струна в строї, і плавність показу відносно справжньої висоти (strike.track) для одного удару.
+ * - Старт у червоному: найбільші показані центи в перші RULES.loudSeconds, якщо струна в строї (будь-якої сили удару).
+ * - Застигло в червоному: та струна показана в червоному RULES.redHeldSeconds поспіль, хоча справжня висота в строї.
+ * - Застигання: показ не змінюється RULES.freezeSeconds і довше, а справжня висота зсунулась на RULES.freezeCents.
+ * - Стрибок: показ за кадр змінився на RULES.jumpCents більше, ніж справжня висота (після RULES.settleSeconds від удару).
+ * - Відхилення: |показ − справжня|, поки справжня висота змінюється (кілок, згасання).
+ */
+function measureRedAndSmooth(m, frames, strike, note, target, frameHz) {
+  const { index, cents, time } = frames;
+  const first = frameAt(frames, strike.time);
+  if (Math.abs(strike.cents) <= RULES.inTuneCents) {
+    let jump = 0;
+    for (let n = first; n < time.length && time[n] < Math.min(strike.end, strike.time + RULES.loudSeconds); n++) {
+      if (index[n] === strike.string) jump = Math.max(jump, Math.abs(cents[n]));
+    }
+    m.red.push({ time: strike.time, jump });
+    if (jump > RULES.redCents) m.problems.push({ time: strike.time, text: `старт у червоному: ${note} до ${jump.toFixed(1)} цента` });
+  }
+  const { track } = strike;
+  if (!track.length) return;
+  const truthFrom = track[0].time - 0.15;
+  const truthTo = track.at(-1).time + 0.15;
+  const truthCents = (t) => centsOf(truthAt(strike, t), target);
+  const dt = 1 / frameHz;
+  let redRun = 0;
+  let previous = null; // { shown, truth } попереднього кадру, що рахується
+  let freeze = null; // { from, truth, length }
+  let jumps = 0;
+  const closeRed = (at) => {
+    if (redRun >= RULES.redHeldSeconds) {
+      m.redHeld.episodes++;
+      m.redHeld.seconds += redRun;
+      m.problems.push({ time: at - redRun, text: `застигло в червоному: ${note}, ${redRun.toFixed(2)} с, хоча струна в строї` });
+    }
+    redRun = 0;
+  };
+  const closeFreeze = (truth) => {
+    if (freeze && freeze.length >= RULES.freezeSeconds && Math.abs(truth - freeze.truth) >= RULES.freezeCents) {
+      m.smooth.freezes++;
+      m.smooth.freezeSeconds += freeze.length;
+      m.problems.push({ time: freeze.from, text: `застигання: ${note}, ${freeze.length.toFixed(2)} с, справжня висота зсунулась на ${Math.abs(truth - freeze.truth).toFixed(1)} цента` });
+    }
+    freeze = null;
+  };
+  for (let n = frameAt(frames, strike.time + RULES.startSeconds); n < time.length && time[n] < strike.end; n++) {
+    const t = time[n];
+    const valid = index[n] === strike.string && t >= truthFrom && t <= truthTo;
+    const truth = valid ? truthCents(t) : null;
+    if (valid && Math.abs(truth) <= RULES.inTuneCents && Math.abs(cents[n]) > RULES.redCents) redRun += dt;
+    else closeRed(t);
+    if (!valid || t < strike.time + RULES.settleSeconds) {
+      closeFreeze(previous?.truth ?? 0);
+      previous = null;
+      continue;
+    }
+    const rate = Math.abs(truthCents(t + 0.1) - truthCents(t - 0.1)) / 0.2;
+    if (rate >= RULES.movingCentsPerSecond) {
+      m.smooth.seconds += dt;
+      m.smooth.errors.push(Math.abs(cents[n] - truth));
+    }
+    if (previous) {
+      if (Math.abs(cents[n] - previous.shown - (truth - previous.truth)) >= RULES.jumpCents) jumps++;
+      if (cents[n] === previous.shown) {
+        freeze ??= { from: t - dt, truth: previous.truth, length: dt };
+        freeze.length += dt;
+      } else {
+        closeFreeze(previous.truth);
+      }
+    }
+    previous = { shown: cents[n], truth };
+  }
+  closeRed(strike.end);
+  closeFreeze(previous?.truth ?? 0);
+  if (jumps) {
+    m.smooth.jumps += jumps;
+    m.problems.push({ time: strike.time, text: `стрибки показу: ${note}, ${jumps}` });
+  }
 }
 
 /** Таблиця Markdown: метрика × інструмент. measures — { інструмент: measure }. */

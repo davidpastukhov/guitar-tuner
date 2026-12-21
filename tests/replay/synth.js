@@ -129,6 +129,11 @@ export function tuningTake(kind = 'guitar', seed = 2) {
     strikes.push({ string, at, strength: 'normal' });
     at += 2.2;
   }
+  // Часті тихі щипки однієї струни (кожні 0,22 с), як при налаштуванні.
+  for (let i = 0; i < 6; i++) {
+    strikes.push({ string: 1, at, strength: 'soft' });
+    at += i < 5 ? 0.22 : 2.2;
+  }
   return { notes, take: '2-tuning', ...compose({ notes, timbre, seconds: at + 1.5, strikes, seed }) };
 }
 

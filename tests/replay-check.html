@@ -21,7 +21,7 @@
 
   <script type="module">
     import { noteFrequency } from '../js/tuner/notes.js';
-    import { cents } from './replay/dsp.js';
+    import { cents, percentile } from './replay/dsp.js';
     import { addMeasure, emptyMeasure, measureFile, TARGETS, toMarkdown } from './replay/metrics.js';
     import { createRecording, fileName } from './replay/recording.js';
     import { replayRecording } from './replay/replay.js';
@@ -76,18 +76,24 @@
       // Висота: усталена й по ходу звучання (кілок крутять).
       const steadyErrors = [];
       const trackErrors = [];
+      let worst = null;
       for (const { truth, strike } of found) {
         if (!strike?.steadyHz) continue;
         const glideEnd = truth.at + (truth.glide?.seconds ?? 0);
         if (strike.isStable && glideEnd <= truth.at + 0.6) steadyErrors.push(Math.abs(cents(strike.steadyHz, truth.hzAt(truth.at + 1.1))));
-        for (const point of strike.track) trackErrors.push(Math.abs(cents(point.hz, truth.hzAt(point.time))));
+        for (const point of strike.track) {
+          const error = Math.abs(cents(point.hz, truth.hzAt(point.time)));
+          trackErrors.push(error);
+          if (error > (worst?.error ?? 0)) worst = { error, at: point.time, strike: truth.at };
+        }
       }
       const max = (values) => (values.length ? Math.max(...values) : NaN);
       const p90 = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length * 0.9)];
       report(`${name}: усталена висота точна`, steadyErrors.length > 0 && max(steadyErrors) <= 1,
         `до ${fmt(max(steadyErrors))} цента (${steadyErrors.length} ударів)`);
       report(`${name}: висота по ходу звучання точна`, trackErrors.length > 0 && p90(trackErrors) <= 2 && max(trackErrors) <= 5,
-        `90 % — до ${fmt(p90(trackErrors))}, найбільше ${fmt(max(trackErrors))} цента`);
+        `90 % — до ${fmt(p90(trackErrors))}, найбільше ${fmt(max(trackErrors))} цента`
+        + (worst ? ` (удар ${fmt(worst.strike)} с, точка ${fmt(worst.at)} с)` : ""));
       if (take.take === '1-strings') {
         const strength = found.filter(({ truth, strike }) => strike && truth.strength !== 'normal' && strike.strength !== truth.strength);
         report(`${name}: сила удару (тихо / сильно)`, strength.length === 0,
@@ -140,13 +146,20 @@
       }
       // Відомі помилки: удар 1 — інша струна, 5 — сильний удар у червоне, 7 — запізнення 0,5 с, 10 — пропущено,
       // 11 — посеред звучання інша нота (дві зайві зміни й ще одна хибна струна).
+      // Запис 1: удар 3 (тихий) теж стартує в червоному, удар 8 після стійкого відрізка застигає в червоному на 0,5 с.
+      // Запис 2: удар 0 (кілок) — показ застигає на 0,4 с і доганяє стрибком; удар 4 — один кадр +8 центів (два стрибки).
       const isStrings = take.take === '1-strings';
+      let frozen = null;
       const frames = fakeTuner(take, result.duration, ({ k, elapsed, shown, value }) => {
         if (k === 1 && elapsed >= 0.3 && elapsed < 0.45) return { shown: (shown + 1) % n, value };
         if (isStrings && k === 5 && elapsed >= 0.15 && elapsed < 0.35) return { shown, value: 25 };
+        if (isStrings && k === 3 && elapsed >= 0.2 && elapsed < 0.3) return { shown, value: 20 };
+        if (isStrings && k === 8 && elapsed >= 1.8 && elapsed < 2.3) return { shown, value: 20 };
+        if (!isStrings && k === 0 && elapsed >= 0.5 && elapsed < 0.9) return { shown, value: (frozen ??= value) };
+        if (!isStrings && k === 4 && Math.round((elapsed - 0.7) * 60) === 0) return { shown, value: value + 8 };
         if (k === 7 && elapsed < 0.5) return { shown: -1, value };
         if (k === 10) return { shown: -1, value };
-        if (k === 11 && elapsed >= 2 && elapsed < 2.3) return { shown: (shown + 2) % n, value };
+        if (k === 11 && elapsed >= 1.5 && elapsed < 1.8) return { shown: (shown + 2) % n, value };
         return { shown, value };
       });
       const m = measureFile(frames, info, result);
@@ -165,6 +178,18 @@
         const red = m.loud.filter(({ jump }) => jump > 15);
         checks.push(['сильний удар у червоне: 1', red.length === 1 && Math.abs(red[0].time - take.truth[5].at) < 0.05,
           `${red.length} з ${m.loud.length} сильних`]);
+        const starts = m.red.filter(({ jump }) => jump > 15).map(({ time }) => time);
+        checks.push(['старт у червоному (усі удари): 2', starts.length === 2 && m.red.length === counted
+          && [3, 5].every((k) => starts.some((time) => Math.abs(time - take.truth[k].at) < 0.05)),
+        `${starts.length} з ${m.red.length}`]);
+        checks.push(['застигло в червоному: 1 раз, 0,5 с', m.redHeld.episodes === 1 && Math.abs(m.redHeld.seconds - 0.5) < 0.05,
+          `${m.redHeld.episodes} раз, ${fmt(m.redHeld.seconds)} с`]);
+      } else {
+        checks.push(['кілок: застигання 1 (0,4 с)', m.smooth.freezes === 1 && Math.abs(m.smooth.freezeSeconds - 0.4) < 0.05,
+          `${m.smooth.freezes}, ${fmt(m.smooth.freezeSeconds)} с`]);
+        checks.push(['стрибки: 3', m.smooth.jumps === 3, `${m.smooth.jumps}`]);
+        checks.push(['кілок: відхилення від справжньої висоти мале', m.smooth.seconds > 2 && percentile(m.smooth.errors, 0.5) < 1,
+          `медіана ${fmt(percentile(m.smooth.errors, 0.5))} на ${fmt(m.smooth.seconds)} с`]);
       }
       for (const [check, ok, detail] of checks) report(`${name}: метрика — ${check}`, ok, detail);
     }

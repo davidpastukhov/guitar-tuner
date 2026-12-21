@@ -391,14 +391,16 @@ function labelOwnSound(samples, sampleRate, strike, targets, floor, doubt) {
   if (to - from < 0.2) return;
   const found = findFundamental(powerSpectrum(samples, sampleRate, from * sampleRate, to * sampleRate), { targets, nearCents: LABEL.nearCents });
   if (!found || found.share < LABEL.ownShare) return;
-  const fine = powerSpectrum(samples, sampleRate, from * sampleRate, to * sampleRate, { pad: 4, maxHz: 8 * found.hz + 100 });
+  // Точна висота — до наступного удару, якщо до нього хоч 0,12 с: інакше в вікно потрапляє його початок.
+  const until = strike.end - 0.02 - from >= 0.12 ? Math.min(to, strike.end - 0.02) : to;
+  const fine = powerSpectrum(samples, sampleRate, from * sampleRate, until * sampleRate, { pad: 4, maxHz: 8 * found.hz + 100 });
   const hz = refineFundamental(fine, found.hz, { toleranceCents: 35 }) ?? found.hz;
   const string = nearestIndex(hz, targets);
   const offset = centsBetween(hz, targets[string]);
   if (Math.abs(offset) > LABEL.nearCents) return;
   Object.assign(strike, {
     own: true, hz, steadyHz: hz, string, cents: offset, share: found.share, isStable: false,
-    track: trackPitch(samples, sampleRate, from, Math.max(strike.end - 0.03, to), hz, floor),
+    track: strike.end - 0.03 >= to ? trackPitch(samples, sampleRate, from, strike.end - 0.03, hz, floor) : [{ time: (from + until) / 2, hz }],
   });
 }
 
