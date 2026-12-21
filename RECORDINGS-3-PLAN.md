@@ -27,3 +27,8 @@
 
 ## Спроби
 (поки немає)
+Порівняння прогонів: `powershell -ExecutionPolicy Bypass -File tools\compare-replay.ps1 tests\out\replay-base-r3.json tests\out\replay.json`
+(`replay-base-r3.json` — копія `replay.json` базового прогону; після прийнятої спроби — новий прогін). «WORSE» — метрика
+зросла більше за допуск. Спробу приймаємо, лише якщо головна метрика краща, WORSE немає, `pitch` 428/428, `pairs` 96/96.
+Базові числа (v1.5.0): coliver — wrong 3, switches 2, missed 11, redStarts 11, freezes 31, jumps 224, noise 8;
+david — wrong 1, switches 5, missed 0, redStarts 5, redHeld 2, freezes 45, jumps 724, noise 8.
