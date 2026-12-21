@@ -430,6 +430,26 @@
     report('Удар: перші миті пропускаємо', settling[0] === 200 && settling.length * 20 === ATTACK.settleMs,
       `${settling[0]}–${settling.at(-1)} мс`);
 
+    // Часті тихі щипки: після очікування кожен чути лише три кадри (32 мс), менше за struckMs. Разом вони ноту підтверджують.
+    {
+      const pluckAt = (frequencies, isPluck) => {
+        const noteSwitch = createNoteSwitch(NOTE_SWITCH);
+        for (let i = 0; i < frequencies.length; i++) {
+          noteSwitch.strike(isPluck);
+          for (let time = 0; time <= 32; time += 16) {
+            if (noteSwitch.push(frequencies[i], i * 200 + time) === 'new') return i + 1;
+          }
+        }
+        return null;
+      };
+      const same = pluckAt([196, 196.3, 195.9, 196.1], true);
+      report('Часті тихі щипки: одна висота — ноту видно', same !== null && same <= 3, `на щипку ${same ?? '—'}`);
+      const varied = pluckAt([196, 247, 196, 247, 196, 247], true);
+      report('Часті тихі щипки: різні висоти разом не рахуються', varied === null, `на щипку ${varied ?? '—'}`);
+      const voice = pluckAt([196, 196.3, 195.9, 196.1], false);
+      report('Без спаду гучності (голос) почуте раніше не рахується', voice === null, `на щипку ${voice ?? '—'}`);
+    }
+
     // Інша нота: швидко після удару, повільно без нього, а кілок перемикання не потребує.
     {
       const { struckMs, unstruckMs } = NOTE_SWITCH;

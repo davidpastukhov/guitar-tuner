@@ -4,14 +4,19 @@
 // тримається довго: це може бути відгук інших відкритих струн. І так, і так нова висота має бути
 // стійкою: за останні struckMs її точне значення змінилося не більше ніж на steadyCents. Висота струни
 // встоюється відразу після удару, а голос повзе весь час.
+// Часті тихі щипки звучать після очікування лише кілька кадрів, і жоден сам ноти не підтверджує. Тому кілька
+// щипків однієї висоти підтверджують її разом.
 
 import { centsBetween } from './notes.js';
 
 export function createNoteSwitch({ jumpCents, struckMs, unstruckMs, steadyCents = Infinity }) {
   // Прийнята висота: { frequency, since }. since — відколи після удару її чути без перерв, або null.
   let current = null;
-  // Інша висота, що чекає підтвердження: { frequency, since, exact: [{ hz, time }] }.
+  // Інша висота, що чекає підтвердження: { frequency, since, last, exact: [{ hz, time }] }. last — коли її чули востаннє.
   let candidate = null;
+  // Скільки мс кандидата чули до останнього удару, або null: після удару він чекає, чи зазвучить знову.
+  let heardMs = null;
+  let isRepeat = false; // чи може останній удар бути повторним щипком
 
   const isNear = (frequency, other) => Math.abs(centsBetween(frequency, other.frequency)) <= jumpCents;
 
@@ -32,10 +37,14 @@ export function createNoteSwitch({ jumpCents, struckMs, unstruckMs, steadyCents 
       return current?.frequency ?? null;
     },
 
-    /** Викликати, поки тон після удару по струні не встановився. */
-    strike() {
+    /**
+     * Викликати, поки тон після удару по струні не встановився. isPluck — справжній щипок: звук перед ним стих, а
+     * тоді зріс. Голос тягне ту саму висоту без такого спаду, і почуте раніше йому не зараховуємо.
+     */
+    strike(isPluck = false) {
+      isRepeat = isPluck;
       if (current) current.since = null;
-      candidate = null;
+      if (candidate && heardMs === null) heardMs = candidate.last - candidate.since;
     },
 
     /**
@@ -50,11 +59,16 @@ export function createNoteSwitch({ jumpCents, struckMs, unstruckMs, steadyCents 
       if (current && (isNear(frequency, current) || (shownHz && isNear(frequency, { frequency: shownHz })))) {
         current = { frequency, since: current.since ?? time };
         candidate = null;
+        heardMs = null;
         return 'same';
       }
       if (current && !isConfirmed(time)) current.since = null; // почуто лише мить
-      if (candidate && isNear(frequency, candidate)) candidate.frequency = frequency;
-      else candidate = { frequency, since: time, exact: [] };
+      if (candidate && isNear(frequency, candidate)) {
+        candidate.frequency = frequency;
+        if (heardMs !== null) candidate.since = isRepeat ? time - heardMs : time;
+      } else candidate = { frequency, since: time, exact: [] };
+      heardMs = null;
+      candidate.last = time;
       candidate.exact = candidate.exact.filter((item) => time - item.time <= struckMs);
       if (exactHz) candidate.exact.push({ hz: exactHz, time });
       const waitMs = isStruck && !isConfirmed(candidate.since) ? struckMs : unstruckMs;
@@ -67,6 +81,7 @@ export function createNoteSwitch({ jumpCents, struckMs, unstruckMs, steadyCents 
     /** Тиша: наступна нота може бути будь-якою. */
     reset() {
       current = candidate = null;
+      heardMs = null;
     },
   };
 }

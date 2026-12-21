@@ -30,6 +30,7 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
   let levels = []; // гучність за останні fadeMs: { level, time }
   let strikePeak = 0; // найгучніше від останнього удару
   let wasSettling = false;
+  let hasFaded = false; // перед останнім ударом звук стих до частки tailDeepRatio від найгучнішого
   let isKept = false; // поточну ноту після останнього удару вже показано
   let tailLevels = []; // гучність за останні tailMs: { level, time }
   let shownFrequency = null; // остання висота з медіани
@@ -190,6 +191,9 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
       const isSettling = attack.push(level, time, isStruck);
       levels = levels.filter((item) => time - item.time <= match.fadeMs);
       levels.push({ level, time });
+      if (isSettling && !wasSettling) {
+        hasFaded = Math.min(...tailLevels.map((item) => item.level)) < SMOOTHING.tailDeepRatio * strikePeak;
+      }
       strikePeak = isSettling && !wasSettling ? level : Math.max(strikePeak, level);
       wasSettling = isSettling;
       if (isSettling) {
@@ -197,7 +201,7 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
         const isSameStrike = strings && before && !noteSwitch.isConfirmed(time) && time - before.time < match.reviewMs;
         if (recent.length && !isSameStrike) before = recent.reduce((a, b) => (b.level < a.level ? b : a));
         recent = [];
-        noteSwitch.strike();
+        noteSwitch.strike(hasFaded && attack.hasRisen);
         isKept = false;
         if (attack.settledAt !== freshFrom) fresh = 0;
         freshFrom = attack.settledAt;
