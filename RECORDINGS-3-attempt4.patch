@@ -1,0 +1,96 @@
+diff --git a/js/tuner/note-switch.js b/js/tuner/note-switch.js
+index 031f05d..80f004b 100644
+--- a/js/tuner/note-switch.js
++++ b/js/tuner/note-switch.js
+@@ -10,8 +10,11 @@ import { centsBetween } from './notes.js';
+ export function createNoteSwitch({ jumpCents, struckMs, unstruckMs, steadyCents = Infinity }) {
+   // Прийнята висота: { frequency, since }. since — відколи після удару її чути без перерв, або null.
+   let current = null;
+-  // Інша висота, що чекає підтвердження: { frequency, since, exact: [{ hz, time }] }.
++  // Інша висота, що чекає підтвердження: { frequency, since, last, exact: [{ hz, time }] }. last — коли її чули востаннє.
+   let candidate = null;
++  // Скільки мс кандидата чули до останнього удару, або null: після удару він чекає, чи зазвучить знову.
++  let heardMs = null;
++  let isRepeat = false; // останній удар — справжнє зростання гучності: звук між щипками стихав
+ 
+   const isNear = (frequency, other) => Math.abs(centsBetween(frequency, other.frequency)) <= jumpCents;
+ 
+@@ -32,10 +35,16 @@ export function createNoteSwitch({ jumpCents, struckMs, unstruckMs, steadyCents
+       return current?.frequency ?? null;
+     },
+ 
+-    /** Викликати, поки тон після удару по струні не встановився. */
+-    strike() {
++    /**
++     * Викликати, поки тон після удару по струні не встановився. hasRisen — гучність справді зросла (звук перед
++     * тим стихав), а не лише з'явилось нове в спектрі: голос тягне ту саму висоту без такого спаду.
++     */
++    strike(hasRisen = false) {
++      isRepeat = hasRisen;
+       if (current) current.since = null;
+-      candidate = null;
++      // Часті тихі щипки однієї струни: після очікування кожен звучить лише кілька кадрів, і жоден сам не
++      // встигає підтвердити ноту. Та сама висота після нового удару — продовження: почуте раніше зберігаємо.
++      if (candidate && heardMs === null) heardMs = candidate.last - candidate.since;
+     },
+ 
+     /**
+@@ -48,11 +57,16 @@ export function createNoteSwitch({ jumpCents, struckMs, unstruckMs, steadyCents
+       if (current && isNear(frequency, current)) {
+         current = { frequency, since: current.since ?? time };
+         candidate = null;
++        heardMs = null;
+         return 'same';
+       }
+       if (current && !isConfirmed(time)) current.since = null; // почуто лише мить
+-      if (candidate && isNear(frequency, candidate)) candidate.frequency = frequency;
+-      else candidate = { frequency, since: time, exact: [] };
++      if (candidate && isNear(frequency, candidate)) {
++        candidate.frequency = frequency;
++        if (heardMs !== null) candidate.since = isRepeat ? time - heardMs : time;
++      } else candidate = { frequency, since: time, exact: [] };
++      heardMs = null;
++      candidate.last = time;
+       candidate.exact = candidate.exact.filter((item) => time - item.time <= struckMs);
+       if (exactHz) candidate.exact.push({ hz: exactHz, time });
+       const waitMs = isStruck && !isConfirmed(candidate.since) ? struckMs : unstruckMs;
+@@ -65,6 +79,7 @@ export function createNoteSwitch({ jumpCents, struckMs, unstruckMs, steadyCents
+     /** Тиша: наступна нота може бути будь-якою. */
+     reset() {
+       current = candidate = null;
++      heardMs = null;
+     },
+   };
+ }
+diff --git a/js/tuner/pitch-tracker.js b/js/tuner/pitch-tracker.js
+index 44fc376..316fe5b 100644
+--- a/js/tuner/pitch-tracker.js
++++ b/js/tuner/pitch-tracker.js
+@@ -30,6 +30,7 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
+   let levels = []; // гучність за останні fadeMs: { level, time }
+   let strikePeak = 0; // найгучніше від останнього удару
+   let wasSettling = false;
++  let hasFaded = false; // перед останнім ударом звук стихав до частки tailDeepRatio від попереднього удару
+   let isKept = false; // поточну ноту після останнього удару вже показано
+   let tailLevels = []; // гучність за останні tailMs: { level, time }
+   let shownFrequency = null; // остання висота з медіани
+@@ -179,6 +180,10 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
+       const isSettling = attack.push(level, time, isStruck);
+       levels = levels.filter((item) => time - item.time <= match.fadeMs);
+       levels.push({ level, time });
++      if (isSettling && !wasSettling) {
++        const quietest = Math.min(...tailLevels.map((item) => item.level));
++        hasFaded = quietest < SMOOTHING.tailDeepRatio * strikePeak;
++      }
+       strikePeak = isSettling && !wasSettling ? level : Math.max(strikePeak, level);
+       wasSettling = isSettling;
+       if (isSettling) {
+@@ -186,7 +191,7 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
+         const isSameStrike = strings && before && !noteSwitch.isConfirmed(time) && time - before.time < match.reviewMs;
+         if (recent.length && !isSameStrike) before = recent.reduce((a, b) => (b.level < a.level ? b : a));
+         recent = [];
+-        noteSwitch.strike();
++        noteSwitch.strike(hasFaded && attack.hasRisen);
+         isKept = false;
+         fresh = 0;
+       } else {
