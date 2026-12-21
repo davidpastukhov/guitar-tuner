@@ -13,8 +13,15 @@
     h2 { font-size: 19px; margin: 0 0 6px; }
     .dim { color: #9aa4ab; }
     label { display: block; margin: 0 0 12px; }
-    input, select { display: block; box-sizing: border-box; width: 100%; min-height: 44px; margin-top: 4px; padding: 0 12px;
+    input { display: block; box-sizing: border-box; width: 100%; min-height: 44px; margin-top: 4px; padding: 0 12px;
       border: 1px solid #3a444b; border-radius: 10px; background: #232a30; color: inherit; font: inherit; }
+    /* Вид — дві кнопки, а не <select>: видно обидва варіанти, і нема системного списку, що може не відкритися. */
+    fieldset { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; padding: 0; border: 0; }
+    legend { margin: 0 0 4px; padding: 0; }
+    .kind { flex: 1 1 130px; display: flex; align-items: center; gap: 10px; box-sizing: border-box; min-height: 48px; margin: 0;
+      padding: 0 14px; border: 2px solid #3a444b; border-radius: 10px; background: #232a30; cursor: pointer; }
+    .kind input { flex: none; width: 22px; min-height: 0; height: 22px; margin: 0; padding: 0; accent-color: #4ade80; }
+    .kind:has(input:checked) { border-color: #4ade80; }
     .card { margin: 0 0 14px; padding: 14px; border-radius: 14px; background: #232a30; }
     .card p { margin: 0 0 12px; }
     button { border: 0; border-radius: 22px; background: #4ade80; color: #14181c; font-weight: 600; }
@@ -47,7 +54,12 @@
       <option value="dad"><option value="sister"><option value="david"><option value="uke">
     </datalist>
   </label>
-  <label>Вид <select id="kind"></select></label>
+  <!-- Дані строю — тут, а не з js/tuner/tunings.js (див. коментар у скрипті); збіг перевіряє record-check.html. -->
+  <fieldset id="kind">
+    <legend>Вид</legend>
+    <label class="kind"><input type="radio" name="kind" value="guitar" data-tuning="standard" data-notes="E2 A2 D3 G3 B3 E4" checked>Гітара</label>
+    <label class="kind"><input type="radio" name="kind" value="ukulele" data-tuning="standard" data-notes="G4 C4 E4 A4">Укулеле</label>
+  </fieldset>
   <label>Модель телефона <input id="phone" placeholder="наприклад, Pixel 10 Pro" autocomplete="off"></label>
 
   <div id="saved" hidden>
@@ -56,7 +68,7 @@
     <a id="download" class="button">Зберегти файл</a>
     <button id="share" class="secondary" hidden>Надіслати файл</button>
   </div>
-  <div id="takes"></div>
+  <div id="takes"><p class="card">Завантаження… Якщо цей напис не зникає, онови сторінку.</p></div>
   <p class="dim">Файли зберігаються в «Завантаження». Надсилаючи в Telegram, вибирай «Файл», а не фото/медіа:
     месенджери стискають аудіо.</p>
 
@@ -70,31 +82,51 @@
   </section>
 
   <script type="module">
-    import { MICROPHONE } from '../js/tuner/audio-input.js';
-    import { INSTRUMENTS } from '../js/tuner/tunings.js';
+    // Нічого не імпортувати з ../js/: на телефоні зі встановленим тюнером ті файли віддає офлайн-кеш (sw.js),
+    // часто старішої версії. Бракує в них одного експорту — і не працює вся ця сторінка.
     import { createRecording, fileName, TAKES } from './replay/recording.js';
 
+    // Ті самі параметри, що MICROPHONE у js/tuner/audio-input.js (збіг перевіряє record-check.html).
+    const MICROPHONE = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 };
     const STORAGE = 'tuner-recorder';
     const params = new URLSearchParams(location.search);
     const $ = (id) => document.getElementById(id);
-    const saved = JSON.parse(localStorage.getItem(STORAGE) ?? '{}');
-    const fields = { instrument: $('instrument'), kind: $('kind'), phone: $('phone') };
+    const kinds = [...document.querySelectorAll('input[name="kind"]')];
+    const fields = { instrument: $('instrument'), phone: $('phone') };
 
-    for (const { id, name } of INSTRUMENTS) fields.kind.add(new Option(name, id));
+    // Сховище браузера — лише зручність: якщо воно недоступне чи зіпсоване, сторінка однаково працює.
+    function load() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE)) ?? {};
+      } catch {
+        return {};
+      }
+    }
+    function remember() {
+      try {
+        localStorage.setItem(STORAGE, JSON.stringify(
+          { instrument: fields.instrument.value.trim(), kind: kind().id, phone: fields.phone.value.trim() }));
+      } catch { /* не збереглося — не страшно */ }
+    }
+    function kind() {
+      const { value, dataset } = kinds.find(({ checked }) => checked) ?? kinds[0];
+      return { id: value, tuning: dataset.tuning, notes: dataset.notes.split(' ') };
+    }
+    function selectKind(id) {
+      (kinds.find(({ value }) => value === id) ?? kinds[0]).checked = true;
+    }
+
+    const saved = load();
     fields.instrument.value = saved.instrument ?? '';
-    fields.kind.value = saved.kind ?? 'guitar';
+    selectKind(saved.kind);
     fields.phone.value = saved.phone ?? '';
-    const remember = () => localStorage.setItem(STORAGE, JSON.stringify(
-      Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.value.trim()]))));
     fields.instrument.addEventListener('input', () => {
-      if (/^uke|укул/i.test(fields.instrument.value)) fields.kind.value = 'ukulele';
+      if (/^uke|укул/i.test(fields.instrument.value)) selectKind('ukulele');
       remember();
       renderTakes();
     });
-    fields.kind.addEventListener('change', () => { remember(); renderTakes(); });
+    $('kind').addEventListener('change', () => { remember(); renderTakes(); });
     fields.phone.addEventListener('input', remember);
-
-    const kind = () => INSTRUMENTS.find(({ id }) => id === fields.kind.value) ?? INSTRUMENTS[0];
 
     function renderTakes() {
       const box = $('takes');
@@ -105,7 +137,7 @@
         const title = document.createElement('h2');
         title.textContent = `${i + 1}. ${take.title} · ${take.minutes}`;
         const text = document.createElement('p');
-        text.textContent = take.text(kind().strings);
+        text.textContent = take.text(kind().notes.length);
         const button = document.createElement('button');
         button.textContent = 'Записати';
         button.addEventListener('click', () => record(take));
@@ -216,10 +248,9 @@
 
       const { take, recording, startedAt } = current;
       const instrument = kind();
-      const tuning = instrument.tunings[0];
       let at = 0;
       const meta = {
-        instrument: fields.instrument.value.trim(), kind: instrument.id, tuning: tuning.id, notes: tuning.notes, a4: 440,
+        instrument: fields.instrument.value.trim(), kind: instrument.id, tuning: instrument.tuning, notes: instrument.notes, a4: 440,
         take: take.id, phone: fields.phone.value.trim(), userAgent: navigator.userAgent,
         frameHz: frameHz(current.frames), startedAt: startedAt.toISOString(),
         microphone: Object.fromEntries(['sampleRate', 'channelCount', 'echoCancellation', 'noiseSuppression', 'autoGainControl']
