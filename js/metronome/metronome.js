@@ -2,7 +2,7 @@
 
 import { METRONOME } from '../config.js';
 import { saveSettings } from '../settings.js';
-import { toGain } from '../sound/volume.js';
+import { boostCurve, toGain } from '../sound/volume.js';
 import { createBackgroundAudio } from './background-audio.js';
 import { METERS } from './meters.js';
 import { createMetronomeUi } from './metronome-ui.js';
@@ -18,6 +18,7 @@ const DEFAULT_METER = '4/4';
 export function createMetronome(settings) {
   let context = null;
   let volume = null; // спільна гучність: метроном і зразок звуку
+  let boost = null; // підсилення понад максимум (WaveShaper); усі звуки йдуть через нього
   let output = null; // через нього йдуть усі заплановані удари, щоб їх можна було заглушити
   let sound = null; // модуль вибраного звуку; null, доки не завантажився
   let isPlaying = false;
@@ -85,6 +86,10 @@ export function createMetronome(settings) {
       volume = context.createGain();
       volume.gain.value = toGain(settings.volume);
       volume.connect(context.destination);
+      // Без передискретизації (oversample): вона затримує звук на ~4 мс і дає піки понад 1.
+      boost = context.createWaveShaper();
+      boost.connect(volume);
+      applyBoost();
     }
     await context.resume();
   }
@@ -97,7 +102,7 @@ export function createMetronome(settings) {
 
   function openOutput() {
     output = context.createGain();
-    output.connect(volume);
+    output.connect(boost);
   }
 
   async function applySound(id) {
@@ -195,6 +200,11 @@ export function createMetronome(settings) {
   }
 
 
+  // Без підсилення крива не потрібна: звук іде без змін.
+  function applyBoost() {
+    boost.curve = settings.boost ? boostCurve(settings.boostLevel, METRONOME.boost) : null;
+  }
+
   // Акцент і звичайна доля, щоб почути вибір. Під час гри зразок не потрібен.
   async function playSample() {
     if (isPlaying) return;
@@ -207,8 +217,8 @@ export function createMetronome(settings) {
     }
     if (isPlaying || !sound) return;
     const time = context.currentTime + METRONOME.startDelay;
-    sound.play(context, volume, time, { accent: true });
-    sound.play(context, volume, time + METRONOME.sampleGap, { accent: false });
+    sound.play(context, boost, time, { accent: true });
+    sound.play(context, boost, time + METRONOME.sampleGap, { accent: false });
     clearTimeout(previewTimer);
     previewTimer = setTimeout(() => {
       if (!isPlaying) context.suspend();
@@ -236,6 +246,20 @@ export function createMetronome(settings) {
         volume?.gain.setTargetAtTime(toGain(percent), context.currentTime, 0.01);
       },
       onVolumeCommit() {
+        saveSettings(settings);
+        playSample();
+      },
+      onBoostChange(enabled) {
+        settings.boost = enabled;
+        if (boost) applyBoost();
+        saveSettings(settings);
+        playSample();
+      },
+      onBoostLevelChange(percent) {
+        settings.boostLevel = percent;
+        if (boost) applyBoost();
+      },
+      onBoostLevelCommit() {
         saveSettings(settings);
         playSample();
       },

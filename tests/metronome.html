@@ -26,6 +26,7 @@
     import { METERS } from '../js/metronome/meters.js';
     import { PRESETS } from '../js/metronome/presets.js';
     import { SOUNDS } from '../js/metronome/sounds/index.js';
+    import { boostCurve } from '../js/sound/volume.js';
     import { createTapTempo } from '../js/metronome/tap-tempo.js';
     import { report, showSummary } from './report.js';
 
@@ -256,13 +257,20 @@
     }
 
     // Справжній звук: рендеримо й шукаємо початки ударів. clickLength — час, за який удар стихає, с.
-    async function renderClicks(sound, bpm, beats, seconds, clickLength) {
+    // boost — сила підсилення, відсотки, або null — без нього (як у metronome.js).
+    async function renderClicks(sound, bpm, beats, seconds, clickLength, boost = null) {
       const rate = 44100;
       const context = new OfflineAudioContext(1, rate * seconds, rate);
+      let destination = context.destination;
+      if (boost !== null) {
+        destination = context.createWaveShaper();
+        destination.curve = boostCurve(boost, METRONOME.boost);
+        destination.connect(context.destination);
+      }
       const test = setUp(bpm, beats);
       test.runTo(seconds - 1, jitter);
       for (const { time, index } of test.planned) {
-        sound.play(context, context.destination, time, { accent: index === 0 });
+        sound.play(context, destination, time, { accent: index === 0 });
       }
       const samples = (await context.startRendering()).getChannelData(0);
       const clicks = [];
@@ -274,7 +282,9 @@
         clicks.push({ time: i / rate, peak });
         i += length;
       }
-      return { clicks, planned: test.planned };
+      let energy = 0;
+      for (const sample of samples) energy += sample ** 2;
+      return { clicks, planned: test.planned, energy };
     }
 
     const standard = await SOUNDS[0].load();
@@ -295,6 +305,27 @@
       report(`${name}: акцент лише на першій долі, ${beats} у такті`,
         accent <= 1 && accent > normal * 1.3 && clicks.every(({ peak }, i) => (i % beats === 0) === (peak > middle)),
         `${accent.toFixed(2)} / ${normal.toFixed(2)}`);
+    }
+
+    // Підсилення: гучніше (енергія звуку), не за межами ±1, удари там само; сильніше — гучніше.
+    const curve = boostCurve(METRONOME.boost.max, METRONOME.boost);
+    report('Підсилення: крива не спадає, кінці ±1',
+      curve.every((value, i) => i === 0 || value >= curve[i - 1]) && Math.abs(curve[0] + 1) < 1e-6
+        && Math.abs(curve[curve.length - 1] - 1) < 1e-6, `${curve.length} точок`);
+    for (const { name, load } of SOUNDS) {
+      const sound = await load();
+      const plain = await renderClicks(sound, 60, 3, 8, 0.5);
+      let previous = plain.energy;
+      for (const level of [METRONOME.boost.min, METRONOME.boost.default, METRONOME.boost.max]) {
+        const { clicks, planned, energy } = await renderClicks(sound, 60, 3, 8, 0.5, level);
+        const peak = Math.max(...clicks.map((click) => click.peak));
+        const error = maxError(clicks, 0.1, 1);
+        const decibels = 10 * Math.log10(energy / plain.energy);
+        report(`Підсилення ${level} %, ${name}: гучніше, без перевантаження, удари вчасно`,
+          energy > previous && peak <= 1.001 && clicks.length === planned.length && error < 0.001,
+          `+${decibels.toFixed(1)} дБ, пік ${peak.toFixed(2)}, ${(error * 1000).toFixed(3)} мс`);
+        previous = energy;
+      }
     }
 
     showSummary();

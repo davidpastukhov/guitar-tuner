@@ -16,7 +16,7 @@
 - Загальна логіка, а не пороги під одну гітару. Зміни показу — у `js/tuner/readout.js` або глибше; константи — лише в `js/config.js`.
 - Прогін: `powershell -ExecutionPolicy Bypass -File tools\run-tests.ps1 replay -Quiet`, порівняння:
   `powershell -ExecutionPolicy Bypass -File tools\compare-replay.ps1 <база> tests\out\replay.json`. База — у «Стані».
-- **Приймати лише без жодного WORSE** на жодній гітарі (`coliver`, `david`, `dad`, «усі») і з `pitch` 428/428, `pairs` 96/96
+- **Приймати лише без жодного WORSE** на жодній гітарі (`coliver`, `david`, `dad`, «усі») і з `pitch` 431/431 (до проміжного етапу — 428), `pairs` 96/96
   (`run-tests.ps1 pitch pairs`). Винятки Давід приймав лише раз і після спроби 4 відмовився — не пропонувати.
 - Прийнято → коміт тюнера, `tests\out\replay.json` → нова база (`replay-base-r4-after<N>.json`), записати в «Стан».
   Відкинуто → `git diff -- js > RECORDINGS-4-attempt<N>.patch`, `git checkout -- js`, коміт патча й розбору.
@@ -87,6 +87,7 @@
 
 ## Стан
 0. [x] Етап 0: підсумок RECORDINGS-3 (`docs/tuner-baseline.md`), v1.6.0 (`sw.js` 208f465b8af3), `pwa` 10/10, `pitch` 428/428, push.
+0а. [x] Проміжний етап (на прохання Давіда): **підсилення метронома** — у налаштуваннях метронома перемикач «Гучніше за максимум» і повзунок «Сила» (10–100 %, `METRONOME.boost`), м'яке насичення tanh: +3…+14 дБ без перевантаження. `pitch` тепер **431** (+3 тести налаштувань; у правилах спроб читати «428/428» як «431/431»), `metronome` 62/62. Без push.
 1. [ ] Етап 1: чесна метрика плавності, база `replay-base-r4.json`.
 2. [ ] Спроба 6 — застигання на кілку.
 3. [ ] Спроба 7 — ривки показу.

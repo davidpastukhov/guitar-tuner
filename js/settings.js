@@ -21,6 +21,8 @@ const DEFAULTS = {
   meterId: '4/4',
   soundId: 'standard',
   volume: METRONOME.volume.default,
+  boost: false,
+  boostLevel: METRONOME.boost.default,
   theme: THEMES[0].id,
 };
 
@@ -54,11 +56,12 @@ export function loadSettings() {
   if (!isIntegerBetween(settings.a4, A4)) settings.a4 = DEFAULTS.a4;
   if (!isIntegerBetween(settings.bpm, METRONOME.bpm)) settings.bpm = DEFAULTS.bpm;
   if (!isIntegerBetween(settings.volume, METRONOME.volume)) settings.volume = DEFAULTS.volume;
+  if (!isIntegerBetween(settings.boostLevel, METRONOME.boost)) settings.boostLevel = DEFAULTS.boostLevel;
   if (!isIntegerBetween(settings.referenceVolume, REFERENCE_TONE.volume)) {
     settings.referenceVolume = DEFAULTS.referenceVolume;
   }
   if (!THEMES.some(({ id }) => id === settings.theme)) settings.theme = DEFAULTS.theme;
-  for (const name of ['referenceTone', 'vibration']) {
+  for (const name of ['referenceTone', 'vibration', 'boost']) {
     if (typeof settings[name] !== 'boolean') settings[name] = DEFAULTS[name];
   }
   return settings;

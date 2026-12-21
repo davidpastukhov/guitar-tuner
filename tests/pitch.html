@@ -540,6 +540,7 @@
         visualizationId: 'wave', favoriteVisualizationId: 'wave',
         a4: A4.default, referenceTone: true, referenceVolume: REFERENCE_TONE.volume.default, vibration: true,
         bpm: METRONOME.bpm.default, meterId: '4/4', soundId: 'standard', volume: METRONOME.volume.default,
+        boost: false, boostLevel: METRONOME.boost.default,
         theme: 'dark',
       };
       // Дані з версії, де улюбленої візуалізації ще не було.
@@ -551,6 +552,8 @@
         ['некоректний еталонний тон', '{"referenceTone":1}'], ['гучність тону замала', '{"referenceVolume":5}'],
         ['BPM замале', '{"bpm":29}'], ['BPM завелике', '{"bpm":251}'], ['BPM дробове', '{"bpm":100.5}'],
         ['гучність завелика', '{"volume":101}'],
+        ['підсилення — не так/ні', '{"boost":1}'], ['сила підсилення замала', '{"boostLevel":5}'],
+        ['сила підсилення завелика', '{"boostLevel":101}'],
         ['невідома тема', '{"theme":"x"}'],
         ['невідомий інструмент', '{"instrumentId":"x"}'],
         ['невідомі строї', '{"tuningIds":{"guitar":"x","ukulele":5}}'],
@@ -563,6 +566,7 @@
       const changed = { mode: 'manual', instrumentId: 'ukulele', tuningIds: { guitar: 'open-g', ukulele: 'low-g' },
         visualizationId: 'bar', favoriteVisualizationId: null, a4: A4.min,
         referenceTone: false, referenceVolume: 40, vibration: false, bpm: 72, meterId: '6/8', soundId: 'glass', volume: 40,
+        boost: true, boostLevel: 80,
         theme: 'system' };
       for (const [name, value, expected] of [
         ['збереження, режим завжди «Авто»', changed, { ...changed, mode: 'auto' }],

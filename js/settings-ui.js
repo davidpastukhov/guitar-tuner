@@ -18,6 +18,8 @@ const referenceVolume = document.getElementById('reference-volume');
 const vibration = document.getElementById('vibration');
 const soundList = document.getElementById('sound-list');
 const volume = document.getElementById('volume');
+const boost = document.getElementById('boost');
+const boostLevel = document.getElementById('boost-level');
 const themeList = document.getElementById('theme-list');
 const sections = [...dialog.querySelectorAll('[data-section]')];
 
@@ -165,11 +167,20 @@ export function openTunerSettings({
   if (!navigator.vibrate) document.getElementById('signals').hidden = true;
 }
 
-/** sounds передає метроном, щоб тюнер не завантажував його файлів. */
+/** sounds передає метроном, щоб тюнер не завантажував його файлів.
+ *  onBoostChange(enabled) — підсилення ввімкнено чи вимкнено; onBoostLevel… — як у гучності. */
 export function openMetronomeSettings({
   settings, sounds, onSoundChange, onVolumeChange, onVolumeCommit,
+  onBoostChange, onBoostLevelChange, onBoostLevelCommit,
 }) {
   showChoices(soundList, 'sound', sounds, settings.soundId, onSoundChange);
   showVolume(volume, METRONOME.volume, settings.volume, onVolumeChange, onVolumeCommit);
+  boost.checked = settings.boost;
+  boostLevel.disabled = !settings.boost;
+  boost.onchange = () => {
+    boostLevel.disabled = !boost.checked;
+    onBoostChange(boost.checked);
+  };
+  showVolume(boostLevel, METRONOME.boost, settings.boostLevel, onBoostLevelChange, onBoostLevelCommit);
   show('metronome', 'Налаштування метронома');
 }

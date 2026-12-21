@@ -233,6 +233,16 @@
       <legend>Гучність</legend>
       <input id="volume" class="slider" type="range" aria-label="Гучність">
     </fieldset>
+    <fieldset class="options" data-section="metronome">
+      <legend>Підсилення</legend>
+      <label class="option">
+        <input id="boost" type="checkbox">
+        <span>Гучніше за максимум<span class="option-notes">Щоб чути метроном, коли граєш голосно. Звук стає щільнішим</span></span>
+      </label>
+      <label class="slider-row">Сила
+        <input id="boost-level" class="slider" type="range">
+      </label>
+    </fieldset>
   </dialog>
 
   <dialog id="cents-info" class="sheet" aria-labelledby="cents-info-title">
