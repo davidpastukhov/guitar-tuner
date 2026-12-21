@@ -26,6 +26,13 @@ export function fitPitch(peaks, frequency, options) {
   };
 }
 
+/** Скільки обертонів frequency (вище за основний тон) гучніші за overtoneLevel від найгучнішої з її вершин. */
+export function countOvertones(peaks, frequency, options) {
+  const partials = pickPartials(peaks, frequency, options);
+  const loudest = Math.max(0, ...partials.map(({ level }) => level));
+  return partials.filter(({ n, level }) => n > 1 && level >= options.overtoneLevel * loudest).length;
+}
+
 /**
  * Яка частка обертонів frequency — лише її власні: не кратні жодному з ratios, тобто не спільні з нотами
  * у стільки разів вищими. Перші skip найгучніших не рахуємо.

@@ -14,7 +14,7 @@ import { createNoteSwitch } from './note-switch.js';
 import { centsBetween } from './notes.js';
 import { createMedianFilter, detectPitch, rms } from './pitch.js';
 import { findPeaks, getSpectrum } from './spectrum.js';
-import { fitPitch, matchString, totalLevel } from './string-match.js';
+import { countOvertones, fitPitch, matchString, totalLevel } from './string-match.js';
 
 const sum = (values) => values.reduce((total, value) => total + value, 0);
 
@@ -27,6 +27,9 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
   let recent = []; // звук після того, як установився тон: { sound, spectrum, level, time }
   let before = null; // такий самий запис перед останнім ударом
   let lastPitchTime = -Infinity;
+  let levels = []; // гучність за останні fadeMs: { level, time }
+  let strikePeak = 0; // найгучніше від останнього удару
+  let wasSettling = false;
 
   /** Що додалося до звуку old: енергії обертонів frequency і їхня частка відносно old. */
   function compare(sound, old, sampleRate, frequency) {
@@ -109,6 +112,17 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
     return measured !== null && compare(sound, old.sound, sampleRate, measured).growth > harmonics.struckGrowth;
   }
 
+  /**
+   * Чи схожа нова нота на стук, а не на струну: далеко від усіх струн строю, майже без обертонів і швидко
+   * згасає. Так звучить резонанс корпусу. Перевіряємо, доки ноту після удару не підтверджено.
+   */
+  function isKnock(spectrum, frequency, level, time) {
+    if (!strings || noteSwitch.isConfirmed(time)) return false;
+    if (strings.some((target) => Math.abs(centsBetween(frequency, target)) <= match.rangeCents)) return false;
+    const isFading = level < levels[0].level * match.fadeRatio || level < strikePeak * match.fadedShare;
+    return isFading && countOvertones(findPeaks(spectrum, match), frequency, match) < match.minOvertones;
+  }
+
   function reset() {
     noteSwitch.reset();
     median.reset();
@@ -140,6 +154,10 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
       const isAudible = measured !== null || level >= PITCH.minRms;
       const isStruck = isAudible && hasNewNote(sound, spectrum, sampleRate, measured);
       const isSettling = attack.push(level, time, isStruck);
+      levels = levels.filter((item) => time - item.time <= match.fadeMs);
+      levels.push({ level, time });
+      strikePeak = isSettling && !wasSettling ? level : Math.max(strikePeak, level);
+      wasSettling = isSettling;
       if (isSettling) {
         // Ще не визначили ноту, а гучність знову стрибнула: це той самий удар, а не новий.
         const isSameStrike = strings && before && !noteSwitch.isConfirmed(time) && time - before.time < match.reviewMs;
@@ -160,7 +178,8 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
           ? chooseString(spectrum, sound, sampleRate, measured, isConfirmed, time)
           : chooseMeasured(sound, sampleRate, measured, isConfirmed);
       }
-      if (measured === null && note === null) {
+      if (note && isKnock(spectrum, note.frequency, level, time)) note = null;
+      if (note === null && (measured === null || !isSettling)) {
         if (time - lastPitchTime <= SMOOTHING.holdMs) return result;
         reset();
         return { ...result, isSilent: true };
