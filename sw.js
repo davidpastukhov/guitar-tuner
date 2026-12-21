@@ -3,7 +3,7 @@
 // запуску, тому файли різних версій не змішуються.
 
 // Хеш умісту файлів. Після будь-яких змін онови: правильне значення показує tests/pwa.html.
-const VERSION = '82b4548bed1a';
+const VERSION = '5eb775fdd6ea';
 
 const FILES = [
   './index.html',
