@@ -20,6 +20,8 @@
   <iframe id="frame" src="./record.html" allow="microphone; screen-wake-lock"></iframe>
 
   <script type="module">
+    import { MICROPHONE } from '../js/tuner/audio-input.js';
+    import { INSTRUMENTS } from '../js/tuner/tunings.js';
     import { findOnsets } from './replay/analysis.js';
     import { TAKES } from './replay/recording.js';
     import { decodeWav } from './replay/wav.js';
@@ -29,6 +31,7 @@
     const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     const saved = [];
     let doc = null;
+    let constraints = null; // з якими параметрами записувач просив мікрофон
 
     /** Відкриває записувач у рамці й заповнює поля. Завантаження файлу перехоплюємо: замість «Завантажень» — сюди. */
     async function openRecorder(src) {
@@ -45,16 +48,41 @@
       win.HTMLAnchorElement.prototype.click = function click() {
         if (this.download) saved.push({ name: this.download, url: this.href });
       };
+      const devices = win.navigator.mediaDevices;
+      const getUserMedia = devices.getUserMedia.bind(devices);
+      devices.getUserMedia = (request) => {
+        constraints = request;
+        return getUserMedia(request);
+      };
       const set = (id, value) => {
         const field = doc.getElementById(id);
         field.value = value;
-        field.dispatchEvent(new win.Event(field.tagName === 'SELECT' ? 'change' : 'input'));
+        field.dispatchEvent(new win.Event('input'));
       };
       set('instrument', 'check');
-      set('kind', 'guitar');
+      doc.querySelector('input[name="kind"][value="guitar"]').click();
       set('phone', 'headless');
     }
     await openRecorder();
+
+    /** Вибір виду й незалежність від файлів застосунку: старий офлайн-кеш не має ламати сторінку. */
+    function checkKinds() {
+      const radios = [...doc.querySelectorAll('input[name="kind"]')];
+      const shown = radios.map((radio) => [radio.value, radio.parentElement.textContent.trim(), radio.dataset.tuning, radio.dataset.notes]);
+      const expected = INSTRUMENTS.map(({ id, name, tunings }) => [id, name, tunings[0].id, tunings[0].notes.join(' ')]);
+      report('Види й строї — як у тюнері', JSON.stringify(shown) === JSON.stringify(expected), JSON.stringify(shown));
+
+      const stored = () => JSON.parse(frame.contentWindow.localStorage.getItem('tuner-recorder'))?.kind;
+      const text = () => doc.querySelector('#takes .card p').textContent;
+      doc.querySelector('input[value="ukulele"]').parentElement.click();
+      report('Вибір: Укулеле', stored() === 'ukulele' && text().includes('4 струн'), `${stored()}: ${text()}`);
+      doc.querySelector('input[value="guitar"]').parentElement.click();
+      report('Вибір: Гітара', stored() === 'guitar' && text().includes('6 струн'), `${stored()}: ${text()}`);
+
+      const app = new URL('../js/', location.href).href;
+      const foreign = frame.contentWindow.performance.getEntriesByType('resource').map(({ name }) => name).filter((name) => name.startsWith(app));
+      report('Не бере файлів застосунку (їх віддає офлайн-кеш, часто старий)', foreign.length === 0, foreign.join(', ') || 'немає');
+    }
 
     async function recordTake(index, stopAfterMs) {
       const before = saved.length;
@@ -70,6 +98,7 @@
     }
 
     try {
+      checkKinds();
       const strings = await recordTake(0, 4000);
       report('Запис 1: файл збережено', strings !== null, strings?.name ?? 'немає');
       if (strings) {
@@ -82,6 +111,8 @@
           && meta.phone === 'headless' && meta.notes?.length === 6 && meta.sampleRate === sampleRate,
         JSON.stringify({ instrument: meta?.instrument, kind: meta?.kind, take: meta?.take, notes: meta?.notes }));
         report('Частота кадрів телефона', meta?.frameHz >= 20 && meta.frameHz <= 250, `${meta?.frameHz} кадрів/с`);
+        report('Мікрофон — з тими самими параметрами, що в тюнері', JSON.stringify(constraints?.audio) === JSON.stringify(MICROPHONE),
+          JSON.stringify(constraints));
         report('Мікрофон без обробки голосу', meta?.microphone?.echoCancellation === false
           && meta.microphone.noiseSuppression === false && meta.microphone.autoGainControl === false, JSON.stringify(meta?.microphone));
         let peak = 0;
