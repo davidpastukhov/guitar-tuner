@@ -46,6 +46,12 @@ export function createReadout() {
     return wasMuting;
   }
 
+  /** Гучність відносно найбільшої за останні tailMs, 0…1: що швидше стихає звук, то менша. */
+  function getLoudness(level, time) {
+    const recent = levels.filter((item) => time - item.time <= SMOOTHING.tailMs).map((item) => item.level);
+    return level / Math.max(level, ...recent);
+  }
+
   return {
     /** Стрій: назви нот і частоти струн, Гц. isAuto — шукати серед струн строю (режим «Авто»). */
     setStrings(newNotes, newTargets, isAuto) {
@@ -89,7 +95,7 @@ export function createReadout() {
       // Хвіст: поки струну глушать, її висота ненадійна — лишаємо показане.
       const isSame = last?.index === shownIndex && !sound.isNewNote;
       if (isMuted && isSame && Math.abs(raw - last.cents) > SMOOTHING.tailCents) return { sound, shown: null };
-      const cents = smoother.push(notes[shownIndex], raw, time);
+      const cents = smoother.push(notes[shownIndex], raw, time, getLoudness(sound.level, time));
       last = { index: shownIndex, cents };
       // Щоб Гц і центи збігалися.
       return { sound, shown: { index: shownIndex, cents, frequency: target * 2 ** (cents / 1200) } };

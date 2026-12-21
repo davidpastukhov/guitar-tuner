@@ -45,9 +45,10 @@ export function getSpectrum(samples, sampleRate, maxHz) {
 
 /**
  * Вершини спектра, тобто окремі обертони: [{ hz, level }] від minHz.
- * old — спектр до удару: тоді level — лише те, що додалося. Тихіші за minPeak найгучнішої відкинуто.
+ * old — спектр до удару: тоді level — лише те, що додалося. shift — у скільки разів відтоді змінилась висота тієї
+ * самої струни (кілок): її обертони з'їхали, а не з'явилися. Тихіші за minPeak найгучнішої відкинуто.
  */
-export function findPeaks({ levels, step }, { minHz, minPeak, old = null }) {
+export function findPeaks({ levels, step }, { minHz, minPeak, old = null, shift = 1 }) {
   const peaks = [];
   let loudest = 0;
   for (let i = Math.max(1, Math.ceil(minHz / step)); i < levels.length - 1; i++) {
@@ -57,7 +58,10 @@ export function findPeaks({ levels, step }, { minHz, minPeak, old = null }) {
     const side = levels[i + 1] > levels[i - 1] ? 1 : -1;
     const ratio = levels[i + side] / level;
     const offset = side * (2 * ratio - 1) / (ratio + 1);
-    const past = old ? Math.max(old.levels[i - 1], old.levels[i], old.levels[i + 1]) : 0;
+    const from = Math.floor(Math.min(i, i / shift)) - 1;
+    const to = Math.min(levels.length - 1, Math.ceil(Math.max(i, i / shift)) + 1);
+    let past = 0;
+    for (let j = Math.max(0, from); old && j <= to; j++) past = Math.max(past, old.levels[j]);
     const gained = Math.sqrt(Math.max(0, level ** 2 - past ** 2));
     loudest = Math.max(loudest, gained);
     peaks.push({ hz: (i + offset) * step, level: gained });

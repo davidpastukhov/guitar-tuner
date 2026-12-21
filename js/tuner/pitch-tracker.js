@@ -24,7 +24,7 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
   const noteSwitch = createNoteSwitch(NOTE_SWITCH);
   const median = createMedianFilter(SMOOTHING.medianSize);
   let strings = null; // частоти струн строю, Гц, або null
-  let recent = []; // звук після того, як установився тон: { sound, spectrum, level, time }
+  let recent = []; // звук після того, як установився тон: { sound, spectrum, level, time, measured }
   let before = null; // такий самий запис перед останнім ударом
   let lastPitchTime = -Infinity;
   let levels = []; // гучність за останні fadeMs: { level, time }
@@ -35,6 +35,7 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
   let shownFrequency = null; // остання висота з медіани
   let inMedian = 0; // скільки вимірів у медіані
   let fresh = 0; // скільки з них після останнього удару
+  let freshFrom = null; // attack.settledAt удару, від якого їх рахуємо
 
   /** Що додалося до звуку old: енергії обертонів frequency і їхня частка відносно old. */
   function compare(sound, old, sampleRate, frequency) {
@@ -120,7 +121,10 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
     const [old] = recent;
     if (!old) return false;
     if (strings) {
-      const gained = findPeaks(spectrum, { ...match, old: old.spectrum });
+      // Показану ноту тягнуть кілком: обертони з'їхали разом із висотою — це не удар.
+      const now = isKept && measured ? matchTo(old.measured, measured) : null;
+      const isShifted = now && old.measured && Math.abs(centsBetween(now, old.measured)) <= NOTE_SWITCH.jumpCents;
+      const gained = findPeaks(spectrum, { ...match, old: old.spectrum, shift: isShifted ? now / old.measured : 1 });
       return totalLevel(gained) > match.struckGain * totalLevel(findPeaks(old.spectrum, match));
     }
     return measured !== null && compare(sound, old.sound, sampleRate, measured).growth > harmonics.struckGrowth;
@@ -135,6 +139,13 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
     if (strings.some((target) => Math.abs(centsBetween(frequency, target)) <= match.rangeCents)) return false;
     const isFading = level < levels[0].level * match.fadeRatio || level < strikePeak * match.fadedShare;
     return isFading && countOvertones(findPeaks(spectrum, match), frequency, match) < match.minOvertones;
+  }
+
+  /** Новий вимір у медіані. Результат — медіана. */
+  function measure(frequency) {
+    inMedian = Math.min(SMOOTHING.medianSize, inMedian + 1);
+    fresh = Math.min(inMedian, fresh + 1);
+    return median.push(frequency);
   }
 
   function reset() {
@@ -188,9 +199,10 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
         recent = [];
         noteSwitch.strike();
         isKept = false;
-        fresh = 0;
+        if (attack.settledAt !== freshFrom) fresh = 0;
+        freshFrom = attack.settledAt;
       } else {
-        recent.push({ sound, spectrum, level, time });
+        recent.push({ sound, spectrum, level, time, measured });
       }
 
       const growth = measured === null || isSettling
@@ -210,7 +222,13 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
         return { ...result, isSilent: true };
       }
       lastPitchTime = time;
-      if (isSettling) return result;
+      if (isSettling) {
+        // Кінець очікування: ту саму ноту вже вимірюємо, щоб потім показати її одразу.
+        const same = shownFrequency && matchTo(shownFrequency, measured);
+        if (same && attack.settledAt - time <= ATTACK.measureMs
+          && Math.abs(centsBetween(same, shownFrequency)) <= NOTE_SWITCH.jumpCents) measure(same);
+        return result;
+      }
       // Без нового удару (ноту вже показано після нього або гучність не зростала) висота, кратна поточній, — її обертон:
       // згасаючи, струна часом звучить гучніше на другому чи третьому обертоні, ніж на основному тоні.
       // Так вважаємо, лише коли YIN чує основний тон поточної ноти (або нижчий, кратний): у тихому шумі вершини випадкові.
@@ -222,7 +240,7 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
       // Точна висота тієї самої ноти (YIN, з будь-якої октави): за нею видно, чи висота вже стійка.
       const exact = matchTo(note.frequency, measured);
       const isExact = exact && Math.abs(centsBetween(exact, note.frequency)) <= NOTE_SWITCH.jumpCents;
-      const state = noteSwitch.push(note.frequency, time, note.isStruck, isExact ? exact : null);
+      const state = noteSwitch.push(note.frequency, time, note.isStruck, isExact ? exact : null, shownFrequency);
       if (state === 'wait') return result;
       if (state === 'same') isKept = true;
       if (state === 'new') {
@@ -232,9 +250,7 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
       }
       // Звук обривається (струну глушать): висота «злітає», і такі виміри зіпсували б медіану наступного щипка.
       if (!isDeepFall || shownFrequency === null) {
-        const value = median.push(note.frequency);
-        inMedian = Math.min(SMOOTHING.medianSize, inMedian + 1);
-        fresh = Math.min(inMedian, fresh + 1);
+        const value = measure(note.frequency);
         // Після удару — лише коли нових вимірів більшість: інакше медіана ще каже про попередній щипок.
         if (fresh * 2 > inMedian) shownFrequency = value;
         else return result;

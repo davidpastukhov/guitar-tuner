@@ -398,6 +398,27 @@
       if (i > 60) shake = Math.max(shake, Math.abs(value - 3));
     }
     report('Згладжування: тремтіння ±8 центів гаситься', shake < 1.5, `±${shake.toFixed(2)}`);
+    // Струна пливе на 60 центів/с (кілок): показ має йти поруч, а не відставати, і рухатись без ривків.
+    const followLag = (settings) => {
+      const follower = createCentsSmoother({ ...SMOOTHING, ...settings });
+      let lag = 0;
+      for (let time = 0; time <= 800; time += 16) lag = time * 0.06 - follower.push('A2', time * 0.06, time);
+      return lag;
+    };
+    const lag = followLag({});
+    const plainLag = followLag({ lagMs: 0 });
+    report('Згладжування: за кілком іде ближче, ніж без прогнозу', lag > 0 && lag < plainLag - 2,
+      `відставання ${lag.toFixed(1)} проти ${plainLag.toFixed(1)} цента`);
+    const mover = createCentsSmoother(SMOOTHING);
+    let shownCents = mover.push('A2', -50, 0);
+    let fastestStep = 0;
+    for (let time = 16; time <= 480; time += 16) {
+      const next = mover.push('A2', 0, time);
+      fastestStep = Math.max(fastestStep, Math.abs(next - shownCents));
+      shownCents = next;
+    }
+    report('Згладжування: далеке значення наздоганяє рівно, без ривка', fastestStep <= SMOOTHING.maxSpeed * 16 + 1e-9,
+      `до ${fastestStep.toFixed(1)} цента за кадр`);
 
     // Удар по струні й вібрація
     const attack = createAttackDetector(ATTACK);

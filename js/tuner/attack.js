@@ -15,6 +15,11 @@ export function createAttackDetector({ ratio, lookbackMs, settleMs, minLevel = 0
       return hasRisen;
     },
 
+    /** Коли скінчиться (чи скінчилось) останнє очікування, мс. */
+    get settledAt() {
+      return settledAt;
+    },
+
     /**
      * Повертає true, доки тон після удару ще не встановився.
      * isStruck — удар помічено інакше: нову струну зіграно тихіше, ніж звучать інші.

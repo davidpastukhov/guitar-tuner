@@ -42,10 +42,12 @@ export function createNoteSwitch({ jumpCents, struckMs, unstruckMs, steadyCents 
      * Повертає 'same' — та сама нота, 'new' — інша, 'wait' — ще не підтверджено.
      * isStruck — чи може це бути струна, по якій щойно вдарили. exactHz — точна висота тієї самої ноти, Гц
      * (YIN), або null: за нею перевіряємо, чи висота стійка. Вершини спектра для цього надто неточні.
+     * shownHz — показана висота, Гц, або null. Коли струна стихає, прийнята висота встигає «втекти» від показаної
+     * більше ніж на jumpCents, і наступний щипок тієї самої струни здавався б іншою нотою.
      */
-    push(frequency, time, isStruck = true, exactHz = null) {
+    push(frequency, time, isStruck = true, exactHz = null, shownHz = null) {
       // Плавна зміна — це кілок, а не інша струна, хоч би як далеко вона зайшла.
-      if (current && isNear(frequency, current)) {
+      if (current && (isNear(frequency, current) || (shownHz && isNear(frequency, { frequency: shownHz })))) {
         current = { frequency, since: current.since ?? time };
         candidate = null;
         return 'same';
