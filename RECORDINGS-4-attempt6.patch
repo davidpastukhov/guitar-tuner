@@ -1,0 +1,222 @@
+diff --git a/js/config.js b/js/config.js
+index 4fbf428..9d07427 100644
+--- a/js/config.js
++++ b/js/config.js
+@@ -73,7 +73,10 @@ export const SMOOTHING = {
+   // Дрібне тремтіння гасить slowMs, зміну від fastCents і більше — fastMs.
+   slowMs: 220,
+   fastMs: 50,
+-  fastCents: 25,
++  fastCents: 16,
++  // Найбільша швидкість стрілки, центів за мс (0,29 — близько 5 центів за кадр при 60 кадрах/с): нове значення
++  // після щипка чи паузи вона наздоганяє рівним рухом, а не ривком.
++  maxSpeed: 0.29,
+   // Більшу зміну показуємо відразу.
+   jumpCents: 60,
+   // Хвіст: коли звук за tailMs стихає швидше, ніж до частки tailRatio (струну глушать), висота «злітає».
+@@ -93,6 +96,9 @@ export const ATTACK = {
+   lookbackMs: 100,
+   // Скільки мс після удару чекати, доки тон установиться.
+   settleMs: 120,
++  // Останні стільки мс очікування висоту тієї самої ноти вже вимірюємо, хоч ще й не показуємо: коли очікування
++  // скінчиться, показ оновиться одразу. Частий щипок на кілку інакше тримав би старе значення ще кілька кадрів.
++  measureMs: 50,
+ };
+ 
+ // Інша нота: стрибок висоти більше ніж на jumpCents. Після удару по струні він підтверджується
+diff --git a/js/tuner/attack.js b/js/tuner/attack.js
+index d4fcd59..644b1ab 100644
+--- a/js/tuner/attack.js
++++ b/js/tuner/attack.js
+@@ -15,6 +15,11 @@ export function createAttackDetector({ ratio, lookbackMs, settleMs, minLevel = 0
+       return hasRisen;
+     },
+ 
++    /** Коли скінчиться (чи скінчилось) останнє очікування, мс. */
++    get settledAt() {
++      return settledAt;
++    },
++
+     /**
+      * Повертає true, доки тон після удару ще не встановився.
+      * isStruck — удар помічено інакше: нову струну зіграно тихіше, ніж звучать інші.
+diff --git a/js/tuner/note-switch.js b/js/tuner/note-switch.js
+index 031f05d..0eb582e 100644
+--- a/js/tuner/note-switch.js
++++ b/js/tuner/note-switch.js
+@@ -42,10 +42,12 @@ export function createNoteSwitch({ jumpCents, struckMs, unstruckMs, steadyCents
+      * Повертає 'same' — та сама нота, 'new' — інша, 'wait' — ще не підтверджено.
+      * isStruck — чи може це бути струна, по якій щойно вдарили. exactHz — точна висота тієї самої ноти, Гц
+      * (YIN), або null: за нею перевіряємо, чи висота стійка. Вершини спектра для цього надто неточні.
++     * shownHz — показана висота, Гц, або null. Коли струна стихає, прийнята висота встигає «втекти» від показаної
++     * більше ніж на jumpCents, і наступний щипок тієї самої струни здавався б іншою нотою.
+      */
+-    push(frequency, time, isStruck = true, exactHz = null) {
++    push(frequency, time, isStruck = true, exactHz = null, shownHz = null) {
+       // Плавна зміна — це кілок, а не інша струна, хоч би як далеко вона зайшла.
+-      if (current && isNear(frequency, current)) {
++      if (current && (isNear(frequency, current) || (shownHz && isNear(frequency, { frequency: shownHz })))) {
+         current = { frequency, since: current.since ?? time };
+         candidate = null;
+         return 'same';
+diff --git a/js/tuner/pitch-tracker.js b/js/tuner/pitch-tracker.js
+index 44fc376..5d36466 100644
+--- a/js/tuner/pitch-tracker.js
++++ b/js/tuner/pitch-tracker.js
+@@ -24,7 +24,7 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
+   const noteSwitch = createNoteSwitch(NOTE_SWITCH);
+   const median = createMedianFilter(SMOOTHING.medianSize);
+   let strings = null; // частоти струн строю, Гц, або null
+-  let recent = []; // звук після того, як установився тон: { sound, spectrum, level, time }
++  let recent = []; // звук після того, як установився тон: { sound, spectrum, level, time, measured }
+   let before = null; // такий самий запис перед останнім ударом
+   let lastPitchTime = -Infinity;
+   let levels = []; // гучність за останні fadeMs: { level, time }
+@@ -35,6 +35,7 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
+   let shownFrequency = null; // остання висота з медіани
+   let inMedian = 0; // скільки вимірів у медіані
+   let fresh = 0; // скільки з них після останнього удару
++  let freshFrom = null; // attack.settledAt удару, від якого їх рахуємо
+ 
+   /** Що додалося до звуку old: енергії обертонів frequency і їхня частка відносно old. */
+   function compare(sound, old, sampleRate, frequency) {
+@@ -120,7 +121,10 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
+     const [old] = recent;
+     if (!old) return false;
+     if (strings) {
+-      const gained = findPeaks(spectrum, { ...match, old: old.spectrum });
++      // Показану ноту тягнуть кілком: обертони з'їхали разом із висотою — це не удар.
++      const now = isKept && measured ? matchTo(old.measured, measured) : null;
++      const isShifted = now && old.measured && Math.abs(centsBetween(now, old.measured)) <= NOTE_SWITCH.jumpCents;
++      const gained = findPeaks(spectrum, { ...match, old: old.spectrum, shift: isShifted ? now / old.measured : 1 });
+       return totalLevel(gained) > match.struckGain * totalLevel(findPeaks(old.spectrum, match));
+     }
+     return measured !== null && compare(sound, old.sound, sampleRate, measured).growth > harmonics.struckGrowth;
+@@ -137,6 +141,13 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
+     return isFading && countOvertones(findPeaks(spectrum, match), frequency, match) < match.minOvertones;
+   }
+ 
++  /** Новий вимір у медіані. Результат — медіана. */
++  function measure(frequency) {
++    inMedian = Math.min(SMOOTHING.medianSize, inMedian + 1);
++    fresh = Math.min(inMedian, fresh + 1);
++    return median.push(frequency);
++  }
++
+   function reset() {
+     noteSwitch.reset();
+     median.reset();
+@@ -188,9 +199,10 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
+         recent = [];
+         noteSwitch.strike();
+         isKept = false;
+-        fresh = 0;
++        if (attack.settledAt !== freshFrom) fresh = 0;
++        freshFrom = attack.settledAt;
+       } else {
+-        recent.push({ sound, spectrum, level, time });
++        recent.push({ sound, spectrum, level, time, measured });
+       }
+ 
+       const growth = measured === null || isSettling
+@@ -210,7 +222,13 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
+         return { ...result, isSilent: true };
+       }
+       lastPitchTime = time;
+-      if (isSettling) return result;
++      if (isSettling) {
++        // Кінець очікування: ту саму ноту вже вимірюємо, щоб потім показати її одразу.
++        const same = shownFrequency && matchTo(shownFrequency, measured);
++        if (same && attack.settledAt - time <= ATTACK.measureMs
++          && Math.abs(centsBetween(same, shownFrequency)) <= NOTE_SWITCH.jumpCents) measure(same);
++        return result;
++      }
+       // Без нового удару (ноту вже показано після нього або гучність не зростала) висота, кратна поточній, — її обертон:
+       // згасаючи, струна часом звучить гучніше на другому чи третьому обертоні, ніж на основному тоні.
+       // Так вважаємо, лише коли YIN чує основний тон поточної ноти (або нижчий, кратний): у тихому шумі вершини випадкові.
+@@ -222,7 +240,7 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
+       // Точна висота тієї самої ноти (YIN, з будь-якої октави): за нею видно, чи висота вже стійка.
+       const exact = matchTo(note.frequency, measured);
+       const isExact = exact && Math.abs(centsBetween(exact, note.frequency)) <= NOTE_SWITCH.jumpCents;
+-      const state = noteSwitch.push(note.frequency, time, note.isStruck, isExact ? exact : null);
++      const state = noteSwitch.push(note.frequency, time, note.isStruck, isExact ? exact : null, shownFrequency);
+       if (state === 'wait') return result;
+       if (state === 'same') isKept = true;
+       if (state === 'new') {
+@@ -232,9 +250,7 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
+       }
+       // Звук обривається (струну глушать): висота «злітає», і такі виміри зіпсували б медіану наступного щипка.
+       if (!isDeepFall || shownFrequency === null) {
+-        const value = median.push(note.frequency);
+-        inMedian = Math.min(SMOOTHING.medianSize, inMedian + 1);
+-        fresh = Math.min(inMedian, fresh + 1);
++        const value = measure(note.frequency);
+         // Після удару — лише коли нових вимірів більшість: інакше медіана ще каже про попередній щипок.
+         if (fresh * 2 > inMedian) shownFrequency = value;
+         else return result;
+diff --git a/js/tuner/smoothing.js b/js/tuner/smoothing.js
+index 860f7a0..ac5305f 100644
+--- a/js/tuner/smoothing.js
++++ b/js/tuner/smoothing.js
+@@ -3,23 +3,27 @@
+ 
+ // Після паузи між вимірами не стрибаємо, а продовжуємо плавно, мс.
+ const MAX_STEP_MS = 40;
++// Крок між кадрами, доки його ще не видно, мс.
++const FRAME_MS = 17;
+ 
+-export function createCentsSmoother({ slowMs, fastMs, fastCents, jumpCents }) {
+-  let last = null; // { note, cents, time }
++export function createCentsSmoother({ slowMs, fastMs, fastCents, jumpCents, maxSpeed = Infinity }) {
++  let last = null; // { note, cents, time, step }: step — звичайний крок між кадрами
+ 
+   return {
+     push(note, cents, time) {
+       const change = last ? Math.abs(cents - last.cents) : 0;
+       // Інша струна або дуже велика зміна: згладжувати немає сенсу.
+       if (!last || last.note !== note || change > jumpCents) {
+-        last = { note, cents, time };
++        last = { note, cents, time, step: last?.step ?? FRAME_MS };
+         return cents;
+       }
+       const speed = Math.min(1, change / fastCents);
+       const smoothingMs = slowMs + (fastMs - slowMs) * speed;
+       const elapsed = Math.min(MAX_STEP_MS, time - last.time);
+-      const smoothed = last.cents + (cents - last.cents) * (1 - Math.exp(-elapsed / smoothingMs));
+-      last = { note, cents: smoothed, time };
++      const step = time - last.time > MAX_STEP_MS ? last.step : elapsed;
++      const move = (cents - last.cents) * (1 - Math.exp(-elapsed / smoothingMs));
++      const smoothed = last.cents + Math.max(-maxSpeed * step, Math.min(maxSpeed * step, move));
++      last = { note, cents: smoothed, time, step };
+       return smoothed;
+     },
+ 
+diff --git a/js/tuner/spectrum.js b/js/tuner/spectrum.js
+index 27c1a37..4177543 100644
+--- a/js/tuner/spectrum.js
++++ b/js/tuner/spectrum.js
+@@ -45,9 +45,10 @@ export function getSpectrum(samples, sampleRate, maxHz) {
+ 
+ /**
+  * Вершини спектра, тобто окремі обертони: [{ hz, level }] від minHz.
+- * old — спектр до удару: тоді level — лише те, що додалося. Тихіші за minPeak найгучнішої відкинуто.
++ * old — спектр до удару: тоді level — лише те, що додалося. shift — у скільки разів відтоді змінилась висота тієї
++ * самої струни (кілок): її обертони з'їхали, а не з'явилися. Тихіші за minPeak найгучнішої відкинуто.
+  */
+-export function findPeaks({ levels, step }, { minHz, minPeak, old = null }) {
++export function findPeaks({ levels, step }, { minHz, minPeak, old = null, shift = 1 }) {
+   const peaks = [];
+   let loudest = 0;
+   for (let i = Math.max(1, Math.ceil(minHz / step)); i < levels.length - 1; i++) {
+@@ -57,7 +58,10 @@ export function findPeaks({ levels, step }, { minHz, minPeak, old = null }) {
+     const side = levels[i + 1] > levels[i - 1] ? 1 : -1;
+     const ratio = levels[i + side] / level;
+     const offset = side * (2 * ratio - 1) / (ratio + 1);
+-    const past = old ? Math.max(old.levels[i - 1], old.levels[i], old.levels[i + 1]) : 0;
++    const from = Math.floor(Math.min(i, i / shift)) - 1;
++    const to = Math.min(levels.length - 1, Math.ceil(Math.max(i, i / shift)) + 1);
++    let past = 0;
++    for (let j = Math.max(0, from); old && j <= to; j++) past = Math.max(past, old.levels[j]);
+     const gained = Math.sqrt(Math.max(0, level ** 2 - past ** 2));
+     loudest = Math.max(loudest, gained);
+     peaks.push({ hz: (i + offset) * step, level: gained });
