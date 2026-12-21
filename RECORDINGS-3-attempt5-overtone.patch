@@ -1,0 +1,19 @@
+diff --git a/js/tuner/pitch-tracker.js b/js/tuner/pitch-tracker.js
+index 44fc376..0df21f1 100644
+--- a/js/tuner/pitch-tracker.js
++++ b/js/tuner/pitch-tracker.js
+@@ -213,10 +213,12 @@ export function createPitchTracker({ detect = detectPitch, harmonics = HARMONICS
+       if (isSettling) return result;
+       // Без нового удару (ноту вже показано після нього або гучність не зростала) висота, кратна поточній, — її обертон:
+       // згасаючи, струна часом звучить гучніше на другому чи третьому обертоні, ніж на основному тоні.
+-      // Так вважаємо, лише коли YIN чує основний тон поточної ноти (або нижчий, кратний): у тихому шумі вершини випадкові.
++      // Так вважаємо, лише коли YIN чує основний тон поточної ноти (або нижчий, кратний) чи той самий її обертон:
++      // у тихому шумі вершини випадкові. Тиха низька струна, яку глушать, часом лишає чутним лише третій обертон.
+       const current = noteSwitch.frequency;
+       const k = overtoneOf(current, note.frequency);
+-      const isHeard = measured !== null && (Math.abs(centsBetween(measured, current)) <= NOTE_SWITCH.jumpCents || overtoneOf(measured, current) > 1);
++      const isHeard = measured !== null && (Math.abs(centsBetween(measured, current)) <= NOTE_SWITCH.jumpCents
++        || overtoneOf(measured, current) > 1 || overtoneOf(current, measured) === k);
+       if (k > 1 && isHeard && (isConfirmed || isKept || !attack.hasRisen)) note = { frequency: note.frequency / k, isStruck: false };
+ 
+       // Точна висота тієї самої ноти (YIN, з будь-якої октави): за нею видно, чи висота вже стійка.

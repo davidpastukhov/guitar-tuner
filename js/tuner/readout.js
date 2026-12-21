@@ -5,8 +5,10 @@
 // Замок струни («Авто»): між ударами показана струна не змінюється, доки звучить та сама нота. Висота
 // струни, якої торкнулися пальцем перед новим щипком, за мить «злітає» на 2–3 півтони — це не інша струна,
 // і найближчою вона ставала лише на ці кадри. Струну вибираємо знову після удару або коли зазвучала інша нота.
+// Повторний щипок тієї самої ноти (кілок) — не інша нота: струну міняємо, лише коли інша ближча на
+// TUNING.lockMarginCents, бо висота посередині між двома струнами інакше «перестрибує» від щипка до щипка.
 
-import { SMOOTHING } from '../config.js';
+import { SMOOTHING, TUNING } from '../config.js';
 import { centsBetween, nearestIndex } from './notes.js';
 import { createPitchTracker } from './pitch-tracker.js';
 import { createCentsSmoother } from './smoothing.js';
@@ -17,6 +19,7 @@ export function createReadout() {
   let notes = []; // назви нот строю
   let targets = []; // їхні частоти, Гц
   let locked = null; // струна, показана для поточної ноти («Авто»), або null — вибрати знову
+  let beforeStrike = null; // струна, показана до повторного щипка тієї самої ноти, або null
   let levels = []; // гучність від кінця останнього удару: { level, time }
   let ownFall = 1; // у скільки разів струна стихала сама за tailMs
   let wasMuting = false;
@@ -49,6 +52,7 @@ export function createReadout() {
       notes = newNotes;
       targets = newTargets;
       locked = null;
+      beforeStrike = null;
       tracker.setStrings(isAuto ? targets : null);
     },
 
@@ -65,11 +69,20 @@ export function createReadout() {
     push(samples, sampleRate, time, index = null) {
       const sound = tracker.push(samples, sampleRate, time);
       const isMuted = isMuting(sound, time);
+      if (sound.isSettling) beforeStrike = locked ?? beforeStrike;
+      if (sound.isSilent || sound.isNewNote) beforeStrike = null;
       if (sound.isSilent || sound.isSettling || sound.isNewNote) locked = null;
       if (sound.isSilent) last = null;
       if (sound.isSilent || !sound.frequency) return { sound, shown: null };
       const measured = sound.frequency;
-      if (index === null) locked ??= nearestIndex(measured, targets);
+      if (index === null && locked === null) {
+        locked = nearestIndex(measured, targets);
+        // Повторний щипок тієї самої ноти: струну міняємо, лише коли інша помітно ближча.
+        const distance = (i) => Math.abs(centsBetween(measured, targets[i]));
+        if (beforeStrike !== null
+          && distance(beforeStrike) - distance(locked) <= TUNING.lockMarginCents) locked = beforeStrike;
+        beforeStrike = null;
+      }
       const shownIndex = index ?? locked;
       const target = targets[shownIndex];
       const raw = centsBetween(measured, target);
@@ -85,6 +98,7 @@ export function createReadout() {
     /** Забути поточну ноту. */
     reset() {
       locked = null;
+      beforeStrike = null;
       last = null;
       levels = [];
       wasMuting = false;
