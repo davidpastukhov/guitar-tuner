@@ -53,6 +53,12 @@ function Add-Recording([string]$path, [string]$fileName) {
         Write-Host "Skipped (not a recorder file): $fileName" -ForegroundColor Yellow
         return $null
     }
+    # Already there, maybe moved by hand into another instrument folder (david2 -> david): the folder is the instrument.
+    if (Test-Path $target) {
+        $existing = Get-ChildItem $target -Recurse -Filter $fileName -ErrorAction SilentlyContinue |
+            Where-Object { $_.Length -eq (Get-Item $path).Length }
+        if ($existing) { return $null }
+    }
     $folder = Join-Path $target $instrument
     New-Item -ItemType Directory -Force $folder | Out-Null
     $destination = Join-Path $folder $fileName
