@@ -419,6 +419,15 @@
     }
     report('Згладжування: далеке значення наздоганяє рівно, без ривка', fastestStep <= SMOOTHING.maxSpeed * 16 + 1e-9,
       `до ${fastestStep.toFixed(1)} цента за кадр`);
+    const far = createCentsSmoother(SMOOTHING);
+    far.push('A2', -50, 0);
+    const farStep = far.push('A2', 40, 16, 1, false) + 50;
+    report('Згладжування: далеке непідтверджене значення — без стрибка', farStep > 0 && farStep <= SMOOTHING.maxSpeed * 16 + 1e-9,
+      `${farStep.toFixed(1)} цента за кадр`);
+    const before = far.push('A2', 0, 32);
+    const skipped = far.push('A2', 0, 64) - before; // один кадр пропущено
+    report('Згладжування: після пропущеного кадру — звичайний крок', skipped > 0 && skipped <= SMOOTHING.maxSpeed * 17 + 1e-9,
+      `${skipped.toFixed(1)} цента`);
 
     // Удар по струні й вібрація
     const attack = createAttackDetector(ATTACK);

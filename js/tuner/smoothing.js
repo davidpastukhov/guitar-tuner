@@ -25,10 +25,11 @@ export function createCentsSmoother({ slowMs, fastMs, fastCents, jumpCents, maxS
   return {
     /**
      * trust — наскільки вірити рухові висоти, 0…1: коли звук швидко стихає (струну глушать), вона «злітає».
+     * canJump — чи можна стати на далеке значення (понад jumpCents) одразу; інакше й до нього рухаємося рівно.
      */
-    push(note, cents, time, trust = 1) {
+    push(note, cents, time, trust = 1, canJump = true) {
       // Інша струна або дуже велика зміна: згладжувати немає сенсу.
-      if (!last || last.note !== note || Math.abs(cents - last.cents) > jumpCents) {
+      if (!last || last.note !== note || (canJump && Math.abs(cents - last.cents) > jumpCents)) {
         last = { note, cents, time, step: last?.step ?? FRAME_MS };
         measured = [{ cents, time }];
         return cents;
@@ -42,7 +43,9 @@ export function createCentsSmoother({ slowMs, fastMs, fastCents, jumpCents, maxS
       const elapsed = Math.min(MAX_STEP_MS, time - last.time);
       const step = isPaused ? last.step : elapsed;
       const move = change * (1 - Math.exp(-elapsed / smoothingMs));
-      const smoothed = last.cents + Math.max(-maxSpeed * step, Math.min(maxSpeed * step, move));
+      // Після пропущеного кадру стрілка робить звичайний крок, а не подвійний.
+      const longest = maxSpeed * Math.min(step, Math.max(last.step, FRAME_MS));
+      const smoothed = last.cents + Math.max(-longest, Math.min(longest, move));
       last = { note, cents: smoothed, time, step };
       return smoothed;
     },

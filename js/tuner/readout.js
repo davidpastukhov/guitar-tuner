@@ -9,7 +9,8 @@
 // TUNING.lockMarginCents, бо висота посередині між двома струнами інакше «перестрибує» від щипка до щипка.
 //
 // Новий щипок: стрілка стає на нову висоту одразу, а не повзе від попередньої (на кілку між щипками вона могла
-// змінитися на десятки центів, і доти показ казав би неправду).
+// змінитися на десятки центів, і доти показ казав би неправду). Між щипками вона не зривається: на далеке
+// значення стає одразу, лише коли його підтвердили кілька вимірів поспіль, а доти рухається рівно.
 
 import { SMOOTHING, TUNING } from '../config.js';
 import { centsBetween, nearestIndex } from './notes.js';
@@ -60,6 +61,13 @@ export function createReadout() {
     if (Math.abs(cents - shown) <= SMOOTHING.landCents) return false;
     if (centsBetween(Math.max(...fresh), Math.min(...fresh)) > SMOOTHING.landSteadyCents) return false;
     return cents < shown || centsBetween(fresh[0], fresh.at(-1)) <= SMOOTHING.landFallCents;
+  }
+
+  /** Чи сходяться останні виміри (Гц): далеке значення, що ще «летить», — глушіння або хиба, а не нова висота. */
+  function isSettled(fresh) {
+    const latest = fresh.slice(-SMOOTHING.jumpCount);
+    return latest.length === SMOOTHING.jumpCount
+      && centsBetween(Math.max(...latest), Math.min(...latest)) <= SMOOTHING.jumpSteadyCents;
   }
 
   /** Гучність відносно найбільшої за останні tailMs, 0…1: що швидше стихає звук, то менша. */
@@ -113,8 +121,9 @@ export function createReadout() {
       const isSame = last?.index === shownIndex && !sound.isNewNote;
       if (isMuted && isSame && Math.abs(raw - last.cents) > SMOOTHING.tailCents) return { sound, shown: null };
       if (isAfterStrike && canLand(sound, notes[shownIndex], raw)) smoother.land(notes[shownIndex], raw, time);
+      const canJump = isAfterStrike || isSettled(sound.fresh);
       isAfterStrike = false;
-      const cents = smoother.push(notes[shownIndex], raw, time, getLoudness(sound.level, time));
+      const cents = smoother.push(notes[shownIndex], raw, time, getLoudness(sound.level, time), canJump);
       last = { index: shownIndex, cents };
       // Щоб Гц і центи збігалися.
       return { sound, shown: { index: shownIndex, cents, frequency: target * 2 ** (cents / 1200) } };
